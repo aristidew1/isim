@@ -489,12 +489,19 @@ UIFont *isim_ui_preferred_font(NSString *style, NSString *category) {
 @end
 
 /* ================= text helpers ================= */
+/* up to the next pixel; a hair over one (a sum of pixel-aligned lengths in floating point) does not add a pixel */
+CGFloat isim_ui_ceil_pixels(CGFloat v) {
+    double scale = isim_ui_device()->scale;
+    if (!(scale > 0)) scale = 1;
+    return ceil(v * scale - 1e-6) / scale;
+}
+CGSize isim_ui_ceil_size(CGSize s) { return CGSizeMake(isim_ui_ceil_pixels(s.width), isim_ui_ceil_pixels(s.height)); }
 CGSize isim_ui_measure(NSString *text, UIFont *font, CGFloat maxWidth, NSInteger lines) {
     if (!text.length) return CGSizeZero;
     if (!font) font = [UIFont systemFontOfSize:17];
     double w, h;
     isim_text_measure_f(text.UTF8String, font._isim_family.UTF8String, font.pointSize, font._isim_weight, font._isim_style, maxWidth, (int)lines, &w, &h);
-    return CGSizeMake(w, h);
+    return isim_ui_ceil_size(CGSizeMake(w, h));
 }
 CGPoint isim_ui_text_end_point(NSString *text, UIFont *font, CGFloat maxWidth) {
     if (!font) font = [UIFont systemFontOfSize:17];

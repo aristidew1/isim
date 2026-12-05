@@ -83,20 +83,18 @@
     while (f.pointSize > minSize && isim_ui_measure(_text, f, 0, 1).width > self.bounds.size.width) f = [f fontWithSize:f.pointSize - 0.5];
     return f;
 }
+/* sizes rounded up to the screen's pixels, as iOS rounds them (a body label is 20.333 pt high on a 3x screen) */
 - (CGSize)intrinsicContentSize {
     if (!_text.length) return CGSizeZero;
-    CGSize s = [self _isim_measure:[self _wrapWidth] lines:_numberOfLines font:_font];
-    return CGSizeMake(ceil(s.width), ceil(s.height));
+    return isim_ui_ceil_size([self _isim_measure:[self _wrapWidth] lines:_numberOfLines font:_font]);
 }
 - (CGSize)_isim_intrinsicSizeForWidth:(CGFloat)w {
     if (_numberOfLines == 1 || _preferredMaxLayoutWidth > 0 || w <= 0) return [self intrinsicContentSize];
     if (!_text.length) return CGSizeZero;
-    CGSize s = [self _isim_measure:w lines:_numberOfLines font:_font];
-    return CGSizeMake(ceil(s.width), ceil(s.height));
+    return isim_ui_ceil_size([self _isim_measure:w lines:_numberOfLines font:_font]);
 }
 - (CGSize)sizeThatFits:(CGSize)size {
-    CGSize s = [self _isim_measure:_numberOfLines == 1 ? 0 : size.width lines:_numberOfLines font:_font];
-    return CGSizeMake(ceil(s.width), ceil(s.height));
+    return isim_ui_ceil_size([self _isim_measure:_numberOfLines == 1 ? 0 : size.width lines:_numberOfLines font:_font]);
 }
 - (CGRect)textRectForBounds:(CGRect)b limitedToNumberOfLines:(NSInteger)n {
     CGSize s = [self _isim_measure:n == 1 ? 0 : b.size.width lines:n font:_font];
@@ -118,7 +116,7 @@
     r = UIEdgeInsetsInsetRect(r, o);
     if (ef != _font && _baselineAdjustment != UIBaselineAdjustmentAlignCenters) {
         /* shrunk text: keep the original line's baseline, or its top (the drawing centres the rect it is given) */
-        CGFloat h0 = ceil(_font.lineHeight), h1 = ceil(ef.lineHeight), top0 = r.origin.y + (r.size.height - h0) / 2;
+        CGFloat h0 = isim_ui_ceil_pixels(_font.lineHeight), h1 = isim_ui_ceil_pixels(ef.lineHeight), top0 = r.origin.y + (r.size.height - h0) / 2;
         CGFloat top1 = _baselineAdjustment == UIBaselineAdjustmentAlignBaselines ? top0 + _font.ascender - ef.ascender : top0;
         r = CGRectMake(r.origin.x, top1, r.size.width, h1);
     }
@@ -622,8 +620,8 @@ void isim_ui_menu_chose(UIView *source, UIAction *a) {
         if (_configuration.imagePlacement == NSDirectionalRectEdgeBottom) y += (hasTitle ? ts.height : 0) + pad;
         return CGRectMake(round(CGRectGetMidX(tr) - is.width / 2), round(y), is.width, is.height);
     }
-    CGFloat total = is.width + pad + (hasTitle ? ceil(ts.width) : 0), x = tr.origin.x + (tr.size.width - total) / 2;
-    if (_configuration.imagePlacement == NSDirectionalRectEdgeTrailing) x += (hasTitle ? ceil(ts.width) : 0) + pad;
+    CGFloat total = is.width + pad + (hasTitle ? isim_ui_ceil_pixels(ts.width) : 0), x = tr.origin.x + (tr.size.width - total) / 2;
+    if (_configuration.imagePlacement == NSDirectionalRectEdgeTrailing) x += (hasTitle ? isim_ui_ceil_pixels(ts.width) : 0) + pad;
     return CGRectMake(round(x), round(tr.origin.y + (tr.size.height - is.height) / 2), is.width, is.height);
 }
 - (CGSize)intrinsicContentSize {
@@ -638,9 +636,9 @@ void isim_ui_menu_chose(UIView *source, UIAction *a) {
     }
     UIEdgeInsets in = [self _insets];
     if (!_configuration && _buttonType == UIButtonTypeSystem && UIEdgeInsetsEqualToEdgeInsets(in, UIEdgeInsetsZero)) in = UIEdgeInsetsMake(6, 0, 6, 0);
-    CGFloat h = ceil(s.height) + in.top + in.bottom;
+    CGFloat h = isim_ui_ceil_pixels(s.height + in.top + in.bottom);          /* rounded up to pixels, as iOS does */
     if (!_configuration && _buttonType == UIButtonTypeSystem) h = MAX(h, 30);
-    return CGSizeMake(ceil(s.width) + in.left + in.right, h);
+    return CGSizeMake(isim_ui_ceil_pixels(s.width + in.left + in.right), h);
 }
 - (CGSize)sizeThatFits:(CGSize)size { return [self intrinsicContentSize]; }
 - (void)_isim_drawContent {

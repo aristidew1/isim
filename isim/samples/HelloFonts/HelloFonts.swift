@@ -103,6 +103,15 @@ func metricChecks() {
                  UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: UITraitCollection(preferredContentSizeCategory: .extraSmall)).pointSize]
     let scaled = UIFontMetrics(forTextStyle: .body).scaledValue(for: 10, compatibleWith: ax5)
     check(sizes == [23, 53, 60, 40, 12] && abs(scaled - 85.0 / 3) < 1e-9, "Dynamic Type sizes \(sizes), UIFontMetrics scaled value \(scaled)")
+    // text sizes: NSString's are not rounded; a label's are rounded up to pixels
+    let label = UILabel(); label.font = body; label.text = "Hello"
+    check(abs(label.intrinsicContentSize.height - 61.0 / 3) < 1e-9 && ("Hello" as NSString).size(withAttributes: [.font: system]).height == 20.287109375,
+          "a body label is 20.333 pt high, a 17 pt string 20.287 (\(label.intrinsicContentSize.height))")
+    let five = ["The", "quick", "brown", "fox", "jumps"].joined(separator: "\n") as NSString
+    let r = five.boundingRect(with: CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading],
+                              attributes: [.font: body], context: nil)
+    let r0 = five.boundingRect(with: CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], attributes: [.font: body], context: nil)
+    check(r.height == 110 && abs(r0.height - 5 * 20.287109375) < 1e-9, "boundingRect: five body lines are 110 pt with the font leading (\(r.height), \(r0.height) without)")
 }
 
 final class FontsViewController: UIViewController {

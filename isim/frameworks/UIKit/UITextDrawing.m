@@ -168,7 +168,7 @@ static void font_attrs(NSMutableString *m, UIFont *f) {
     if (!f) return;
     [m appendFormat:@" size=\"%ld\" weight=\"%d\"", lround(f.pointSize * 1024), css_weight(f._isim_weight)];   /* 1024ths of a point; the host lays out at 72 dpi (1 pt = 1 px) */
     if (f._isim_family.length) { [m appendString:@" font_family=\""]; escape_into(m, f._isim_family); [m appendString:@"\""]; }
-    else if (f._isim_mono) [m appendString:@" font_family=\"monospace\""];
+    else if (f._isim_mono) [m appendString:@" font_family=\"Adwaita Mono,Noto Sans Mono,monospace\""];   /* the system monospaced font, as for plain text (host.c) */
     if (f._isim_italic) [m appendString:@" style=\"italic\""];
     if (f._isim_tabular) [m appendString:@" font_features=\"tnum\""];
 }
@@ -265,14 +265,27 @@ static __IsimTextEngine *attachment_engine(NSAttributedString *s, UIFont *f, UIC
 }
 BOOL isim_ui_has_text_blocks(NSAttributedString *s);
 CGSize isim_ui_text_blocks_layout(NSAttributedString *s, UIFont *font, UIColor *color, CGFloat maxw, CGPoint origin, BOOL draw, CGFloat alpha);
-CGSize isim_ui_measure_attributed(NSAttributedString *s, UIFont *f, UIColor *c, CGFloat maxw, NSInteger lines) {
+/* leading: added below every line (NSStringDrawingUsesFontLeading) */
+static CGSize measure_attributed(NSAttributedString *s, UIFont *f, UIColor *c, CGFloat maxw, NSInteger lines, CGFloat leading) {
     if (!s.length) return CGSizeZero;
     if (isim_ui_has_text_blocks(s)) return isim_ui_text_blocks_layout(s, f, c, maxw, CGPointZero, NO, 1);   /* UITextBlocks.m */
     if (has_attachments(s)) { CGRect u = attachment_engine(s, f, c, maxw, lines, NSTextAlignmentNatural).usedRect; return CGSizeMake(CGRectGetMaxX(u), CGRectGetMaxY(u)); }
     NSTextAlignment al = NSTextAlignmentNatural; CGFloat sp = 0;
     NSString *mk = isim_ui_markup(s, f, c, &al, &sp);
-    double w, h; isim_text_measure_markup(mk.UTF8String, maxw, (int)lines, pango_align(al), sp, &w, &h);
-    return CGSizeMake(w, h);
+    double w, h; isim_text_measure_markup(mk.UTF8String, maxw, (int)lines, pango_align(al), fmax(0, sp) + leading, &w, &h);
+    return CGSizeMake(w, h + leading);
+}
+CGSize isim_ui_measure_attributed(NSAttributedString *s, UIFont *f, UIColor *c, CGFloat maxw, NSInteger lines) { return measure_attributed(s, f, c, maxw, lines, 0); }
+/* the fonts' leading (UIFont.leading: a text style's line spacing less its line height), the largest in the string;
+   a negative leading is not taken (adapted) */
+static CGFloat font_leading(NSAttributedString *s) {
+    __block CGFloat l = 0;
+    __block BOOL plain = NO;
+    [s enumerateAttribute:NSFontAttributeName inRange:NSMakeRange(0, s.length) options:0 usingBlock:^(id v, NSRange r, BOOL *stop) {
+        if ([v isKindOfClass:[UIFont class]]) l = fmax(l, ((UIFont *)v).leading); else plain = YES;
+    }];
+    if (plain) l = fmax(l, [UIFont systemFontOfSize:17].leading);        /* the default font */
+    return l;
 }
 /* the ink of tall scripts outside the line boxes (UILetterformAwareSizingRuleOversize) */
 UIEdgeInsets isim_ui_ink_overhang(NSAttributedString *s, UIFont *f, UIColor *c, CGFloat maxw, NSInteger lines) {
@@ -364,9 +377,11 @@ static NSAttributedString *attributed(NSString *s, NSDictionary *attrs) { return
     if (o & NSStringDrawingUsesLineFragmentOrigin) [self _isim_drawTop:r lines:0];
     else [self _isim_drawTop:CGRectMake(r.origin.x, r.origin.y, 0, 0) lines:1];      /* single line at the baseline origin */
 }
+/* not rounded, like iOS's; with NSStringDrawingUsesFontLeading every line also gets the fonts' leading (iOS: a
+   paragraph of five lines of the body style, 17 pt with 22 pt line spacing, is 110 pt high) */
 - (CGRect)boundingRectWithSize:(CGSize)size options:(NSStringDrawingOptions)o context:(NSStringDrawingContext *)c {
     CGFloat w = (o & NSStringDrawingUsesLineFragmentOrigin) && size.width > 0 && size.width < 1e7 ? size.width : 0;
-    CGSize s = isim_ui_measure_attributed(self, nil, nil, w, 0);
+    CGSize s = measure_attributed(self, nil, nil, w, 0, self.length && (o & NSStringDrawingUsesFontLeading) ? font_leading(self) : 0);
     return CGRectMake(0, 0, s.width, fmin(s.height, size.height > 0 ? size.height : s.height));
 }
 @end
