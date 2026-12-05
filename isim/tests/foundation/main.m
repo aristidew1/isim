@@ -1448,6 +1448,11 @@ static void icu_formatting_checks(void) {
     CHECK(plus2.secondsFromGMT == 7200 && [NSTimeZone timeZoneWithName:@"UTC-05:30"].secondsFromGMT == -19800 && ![NSTimeZone timeZoneWithName:@"GMT+19"]);
     CHECK_STR([NSTimeZone timeZoneForSecondsFromGMT:19800].abbreviation, @"GMT+5:30");
     CHECK_STR([NSTimeZone timeZoneForSecondsFromGMT:-1800].name, @"GMT-0030");
+    /* numbers in string formats with a locale */
+    CHECK_STR(([[NSString alloc] initWithFormat:@"%.2f %d" locale:fr, 1234.5, 1234567]), @"1 234,50 1 234 567");
+    CHECK_STR(([[NSString alloc] initWithFormat:@"%.2f %d %x" locale:nil, 1234.5, 1234567, 255]), @"1234.50 1234567 ff");
+    /* width, precision and flags as CF's __CFStringFormatLocalizedNumber applies them (CF-1153.18 source) */
+    CHECK_STR(([[NSString alloc] initWithFormat:@"%5.3d|%-6d|%+d" locale:us, 7, 42, 1000]), @"  007|42    |+1,000");
 }
 static void test_corefoundation(void) {
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();

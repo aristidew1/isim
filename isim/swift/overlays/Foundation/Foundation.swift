@@ -124,9 +124,15 @@ extension Dictionary: _ObjectiveCBridgeable {
 
 // MARK: formatting & logging
 extension String {
-  public init(format: String, locale: Locale?, _ arguments: CVarArg...) { self.init(format: format, arguments: arguments) }
-  public init(format: String, locale: Locale?, arguments: [CVarArg]) { self.init(format: format, arguments: arguments) }
-  public static func localizedStringWithFormat(_ format: String, _ arguments: CVarArg...) -> String { String(format: format, arguments: arguments) }
+  /// with a locale, numbers are formatted as that locale writes them (NSString's initWithFormat:locale:arguments:)
+  public init(format: String, locale: Locale?, _ arguments: CVarArg...) { self.init(format: format, locale: locale, arguments: arguments) }
+  public init(format: String, locale: Locale?, arguments: [CVarArg]) {
+    guard let locale else { self.init(format: format, arguments: arguments); return }
+    self = withVaList(arguments) { NSString(format: format, locale: locale as NSLocale, arguments: $0) as String }
+  }
+  public static func localizedStringWithFormat(_ format: String, _ arguments: CVarArg...) -> String {
+    String(format: format, locale: Locale.current, arguments: arguments)
+  }
   public func uppercased(with locale: Locale?) -> String { _localeCase(self, locale, upper: true) }
   public func lowercased(with locale: Locale?) -> String { _localeCase(self, locale, upper: false) }
   public func capitalized(with locale: Locale?) -> String {

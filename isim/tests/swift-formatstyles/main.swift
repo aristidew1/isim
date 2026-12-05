@@ -106,6 +106,9 @@ func check(_ ok: @autoclosure () -> Bool, _ what: String) {
         check(weeks == [2, 4, 1, 1], "Calendar's week follows its locale (\(weeks))")
         frCal.firstWeekday = 3          // swift-foundation: a value set stays; ISO 8601 is Monday and 4 days
         check(frCal.firstWeekday == 3 && Calendar(identifier: .iso8601).minimumDaysInFirstWeek == 4, "a first weekday set stays; ISO 8601 has 4 days")
+        let formatted = String(format: "%.2f %d", locale: fr, 1234.5, 1_234_567)
+        check(formatted == "1\u{202F}234,50 1\u{202F}234\u{202F}567", "String(format:locale:) localizes numbers (\(formatted))")
+        check(String(format: "%.2f %d", locale: nil, 1234.5, 1_234_567) == "1234.50 1234567", "String(format:locale: nil) does not")
         let la = TimeZone(identifier: "America/Los_Angeles")!
         let names = [la.localizedName(for: .standard, locale: us), la.localizedName(for: .shortGeneric, locale: us),
                      TimeZone(identifier: "Europe/Paris")!.localizedName(for: .generic, locale: fr)]

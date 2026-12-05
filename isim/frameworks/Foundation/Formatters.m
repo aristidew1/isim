@@ -640,6 +640,63 @@ STR(negativeInfinitySymbol, setNegativeInfinitySymbol, _negInf, @"-∞")
 }
 @end
 
+/* ================= localized numbers in string formats ================= */
+/* One %d %i %u %f %e %g conversion of a format with an NSLocale (initWithFormat:locale:, localizedStringWithFormat:,
+ * String(format:locale:)), as CFString's __CFStringFormatLocalizedNumber (CF-1153.18) does it on a CFNumberFormatter:
+ * the decimal style (the locale's grouping and separators; "1 234,50" in fr_FR) for %d %i %u %f, the scientific style
+ * with the pattern "#E+00" and significant digits for %e, a significant-digits pattern ("@#####", grouped, "E+00"
+ * outside 1e-4 ... 10^precision) for %g; the precision as fraction digits (6 by default for doubles), the width as
+ * the format width, the '0' and '-' flags as padding, '+' as a pattern prefix, in CF's order. nil without ICU. */
+NSString *isim_localized_format_number(NSLocale *locale, char conv, const char *flags, int nflags, int width, int prec, BOOL integer, long long iv, double dv) {
+    if (!isim_icu_on()) return nil;
+    NSString *loc = isim_icu_locale_id(locale);
+    BOOL hasPrec = prec >= 0, plus = memchr(flags, '+', (size_t)nflags) != NULL, left = memchr(flags, '-', (size_t)nflags) != NULL;
+    char lower = (char)tolower((unsigned char)conv);
+    BOOL sci = lower == 'e', gen = lower == 'g';
+    BOOL negative = integer ? iv < 0 : dv < 0;
+    char b[256];
+    NSString *decimalPattern = isim_icu_number_pattern(loc.UTF8String, 1, b, sizeof b) > 0 ? @(b) : @"#,##0.###";
+    NSMutableArray<NSString *> *c = [NSMutableArray array];
+    if (sci) { [c addObject:@"p#E+00"]; [c addObject:@"a16=1"]; }   /* the scientific formatter as CF creates it */
+    int p = hasPrec ? prec : integer ? 0 : 6;
+    NSString *pattern = sci ? @"#E+00" : decimalPattern;
+    if (gen) {
+        if (p == 0) p = 1;
+        int g1 = 0, g2 = 0;                                         /* the decimal pattern's grouping sizes */
+        NSString *ip = [decimalPattern componentsSeparatedByString:@"."].firstObject;
+        NSArray *groups = [ip componentsSeparatedByString:@","];
+        if (groups.count > 1) g1 = (int)[groups.lastObject length];
+        if (groups.count > 2) g2 = (int)[groups[groups.count - 2] length];
+        NSMutableString *pat = [NSMutableString stringWithString:@"@"];
+        while ((int)pat.length < p) [pat appendString:@"#"];
+        double max = pow(10.0, p), min = 0.0001;
+        if ((dv > 0 && (dv > max || dv < min)) || (dv < 0 && (dv < -max || dv > -min))) [pat appendString:@"E+00"];
+        else if (g1 && p > g1) {
+            [pat insertString:@"," atIndex:(NSUInteger)(p - g1)];
+            if (g2 && p > g1 + g2) [pat insertString:@"," atIndex:(NSUInteger)(p - g1 - g2)];
+        }
+        pattern = pat;
+        [c addObject:[@"p" stringByAppendingString:pat]];
+    }
+    [c addObject:@"a13=0"];
+    [c addObject:[NSString stringWithFormat:@"a6=%d", p]];
+    [c addObject:[NSString stringWithFormat:@"a7=%d", integer ? 0 : p]];
+    if (plus && !negative) [c addObject:[@"p+" stringByAppendingString:pattern]];
+    BOOL padZero = memchr(flags, '0', (size_t)nflags) != NULL || (hasPrec && integer);
+    int pos = left ? 3 : padZero ? 1 : 0;                            /* UNUM_PAD_AFTER_SUFFIX / AFTER_PREFIX / BEFORE_PREFIX */
+    [c addObject:[NSString stringWithFormat:@"a13=%d", hasPrec && integer ? p : MAX(width, 0)]];
+    [c addObject:padZero ? @"t4=0" : @"t4= "];
+    [c addObject:[NSString stringWithFormat:@"a14=%d", hasPrec && integer ? 1 : pos]];
+    if (sci) { [c addObject:[NSString stringWithFormat:@"a17=%d", p + 1]]; [c addObject:[NSString stringWithFormat:@"a18=%d", p + 1]]; }
+    NSString *s = isim_icu_number_config_string(loc, sci ? 4 : 1, [c componentsJoinedByString:@"\x1f"], dv,
+                                                integer ? [NSString stringWithFormat:@"%lld", iv] : nil);
+    if (s && integer && hasPrec && (int)s.length < width) {          /* %5.3d: the precision zero-pads, the width spaces */
+        NSString *pad = [@"" stringByPaddingToLength:(NSUInteger)width - s.length withString:@" " startingAtIndex:0];
+        s = left ? [s stringByAppendingString:pad] : [pad stringByAppendingString:s];
+    }
+    return s;
+}
+
 /* format a double with the number engine (used by the Swift FormatStyles via -[NSNumberFormatter _isim...]) */
 
 /* ================= NSCalendar (minimal; Swift's Calendar is a value type in the overlay) ================= */
