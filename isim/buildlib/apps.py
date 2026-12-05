@@ -1149,8 +1149,10 @@ def _(a):
     shutil.rmtree(gen, ignore_errors=True)
     a.run("python3", os.path.join(ROOT, "tools", "momc.py"), "TestModel.xcdatamodeld", b, "--swift-codegen", gen)
     obj = os.path.join(OBJ, "CoreDataTest.o")
-    a.swiftc("CoreDataTest", a.files("*.swift") + sorted(glob.glob(f"{gen}/*.swift")), obj)
-    a.cc(obj, "-framework", "Foundation", "-framework", "CoreData", "-o", f"{b}/CoreDataTest")
+    a.swiftc("CoreDataTest", a.files("*.swift") + sorted(glob.glob(f"{gen}/*.swift")), obj, "-import-objc-header", "ObjCTry.h")
+    try_obj = os.path.join(OBJ, "CoreDataTest-ObjCTry.o")      # catches the exceptions Core Data raises (Swift cannot)
+    a.cc("-fobjc-arc", "-fobjc-arc-exceptions", "-c", "ObjCTry.m", "-o", try_obj)
+    a.cc(obj, try_obj, "-framework", "Foundation", "-framework", "CoreData", "-o", f"{b}/CoreDataTest")
     a.copy("Info.plist", b)
 
 

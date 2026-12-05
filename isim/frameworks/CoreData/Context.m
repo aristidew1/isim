@@ -589,40 +589,42 @@ static NSArray *apply_window(NSArray *a, NSUInteger offset, NSUInteger limit) {
             if (!c) return nil;
         }
         [c lock];
-        for (CDSQLStore *store in stores) {
-            if ([store isKindOfClass:[NSIncrementalStore class]]) {  /* the store filters, sorts and windows */
-                NSFetchRequest *sr = [req copy];
-                sr.entity = entity; sr.predicate = pred; sr.resultType = NSManagedObjectResultType;
-                if (pending) { sr.fetchLimit = 0; sr.fetchOffset = 0; }
-                NSArray *found = [(NSIncrementalStore *)(id)store _cd_fetch:sr context:self error:error];
-                if (!found) { [c unlock]; return nil; }
-                [objects addObjectsFromArray:found];
-                done = !pending && stores.count == 1; filtered = YES;
-                continue;
+        @try {                                                     /* a predicate the store refuses raises (as on iOS): unlock */
+            for (CDSQLStore *store in stores) {
+                if ([store isKindOfClass:[NSIncrementalStore class]]) {  /* the store filters, sorts and windows */
+                    NSFetchRequest *sr = [req copy];
+                    sr.entity = entity; sr.predicate = pred; sr.resultType = NSManagedObjectResultType;
+                    if (pending) { sr.fetchLimit = 0; sr.fetchOffset = 0; }
+                    NSArray *found = [(NSIncrementalStore *)(id)store _cd_fetch:sr context:self error:error];
+                    if (!found) return nil;
+                    [objects addObjectsFromArray:found];
+                    done = !pending && stores.count == 1; filtered = YES;
+                    continue;
+                }
+                NSMutableArray *args = [NSMutableArray array];
+                BOOL exact = YES;
+                NSString *where = pred ? [store _cd_sqlForPredicate:pred entity:entity args:args exact:&exact] : nil;
+                NSString *order = req.sortDescriptors.count ? [store _cd_sqlForSortDescriptors:req.sortDescriptors entity:entity] : nil;
+                BOOL sqlAll = !pending && exact && stores.count == 1 && (order || !req.sortDescriptors.count);
+                if (sqlAll && countOnly && countOut) {
+                    __block NSUInteger n = 0;
+                    CDReadInGeneration(_generation, store, ^{ n = [store _cd_countForEntities:family where:where args:args]; });
+                    n = req.fetchOffset >= n ? 0 : n - req.fetchOffset;
+                    if (req.fetchLimit && req.fetchLimit < n) n = req.fetchLimit;
+                    *countOut = n;
+                    return nil;
+                }
+                __block NSArray *rows = nil;
+                CDReadInGeneration(_generation, store, ^{
+                    rows = [store _cd_rowsForEntities:family where:where args:args order:sqlAll ? order : nil
+                                                limit:sqlAll ? req.fetchLimit : 0 offset:sqlAll ? req.fetchOffset : 0];
+                });
+                for (CDSnapshot *s in rows) [objects addObject:[self _cd_objectForSnapshot:s]];
+                done = sqlAll; filtered = exact;
             }
-            NSMutableArray *args = [NSMutableArray array];
-            BOOL exact = YES;
-            NSString *where = pred ? [store _cd_sqlForPredicate:pred entity:entity args:args exact:&exact] : nil;
-            NSString *order = req.sortDescriptors.count ? [store _cd_sqlForSortDescriptors:req.sortDescriptors entity:entity] : nil;
-            BOOL sqlAll = !pending && exact && stores.count == 1 && (order || !req.sortDescriptors.count);
-            if (sqlAll && countOnly && countOut) {
-                __block NSUInteger n = 0;
-                CDReadInGeneration(_generation, store, ^{ n = [store _cd_countForEntities:family where:where args:args]; });
-                n = req.fetchOffset >= n ? 0 : n - req.fetchOffset;
-                if (req.fetchLimit && req.fetchLimit < n) n = req.fetchLimit;
-                *countOut = n;
-                [c unlock];
-                return nil;
-            }
-            __block NSArray *rows = nil;
-            CDReadInGeneration(_generation, store, ^{
-                rows = [store _cd_rowsForEntities:family where:where args:args order:sqlAll ? order : nil
-                                            limit:sqlAll ? req.fetchLimit : 0 offset:sqlAll ? req.fetchOffset : 0];
-            });
-            for (CDSnapshot *s in rows) [objects addObject:[self _cd_objectForSnapshot:s]];
-            done = sqlAll; filtered = exact;
+        } @finally {
+            [c unlock];
         }
-        [c unlock];
     }
     if (done) return objects;
     if (pending) {

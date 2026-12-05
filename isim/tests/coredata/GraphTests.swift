@@ -133,7 +133,21 @@ func fetchTests() {
     check(titles("name CONTAINS %@", "r") == ["Barbara", "Edsger", "Grace"], "SQL: CONTAINS")
     check(titles("name ENDSWITH 'a'") == ["Ada", "Barbara"], "SQL: ENDSWITH")
     check(titles("name IN %@", ["ken", "Ada", "zzz"]) == ["Ada", "ken"], "SQL: IN")
-    check(titles("born BETWEEN %@", [Date(timeIntervalSinceReferenceDate: 1000), Date(timeIntervalSinceReferenceDate: 3000)]) == ["Barbara", "Edsger", "alan"], "SQL: BETWEEN dates")
+    let (d1000, d3000) = (Date(timeIntervalSinceReferenceDate: 1000), Date(timeIntervalSinceReferenceDate: 3000))
+    check(titles("born BETWEEN {%@, %@}", d1000, d3000) == ["Barbara", "Edsger", "alan"], "SQL: BETWEEN {lo, hi} dates")
+    check(titles("born BETWEEN %@", [NSExpression(forConstantValue: d1000), NSExpression(forConstantValue: d3000)]) == ["Barbara", "Edsger", "alan"],
+          "SQL: BETWEEN with an array of constant expressions")
+    // iOS's SQLite store reads BETWEEN's bounds as expressions: an array of plain values raises (measured on iOS 18.6:
+    // NSInvalidArgumentException "-[__NSCFNumber constantValue]: unrecognized selector"), however the store is read
+    let raised = CDTCatchException { _ = titles("born BETWEEN %@", [d1000, d3000]) }
+    check(CDTExceptionName(raised) == "NSInvalidArgumentException" && raised?.reason?.contains("constantValue]: unrecognized selector") == true,
+          "SQLite store: BETWEEN with an array of values raises NSInvalidArgumentException, as on iOS (\(raised?.reason ?? "no exception"))")
+    let countRaised = CDTCatchException {
+        let r = NSFetchRequest<Author>(entityName: "Author"); r.predicate = NSPredicate(format: "name == 'x' OR born BETWEEN %@", [d1000, d3000] as NSArray)
+        _ = try? ctx.count(for: r)
+    }
+    check(CDTExceptionName(countRaised) == "NSInvalidArgumentException", "SQLite store: the BETWEEN check covers counts and compound predicates")
+    check(titles("name == %@", "Grace") == ["Grace"], "the store still answers after the exception (its lock was released)")
     check(titles("NOT (name == 'Ada') AND (name LIKE 'B*' OR name LIKE[c] 'K?N')") == ["Barbara", "ken"], "SQL: NOT, AND, OR, LIKE")
     check(titles("born > %@", Date(timeIntervalSinceReferenceDate: 4500), limit: 1) == ["Linus"], "SQL: date >, fetchLimit")
     check(titles("TRUEPREDICATE", limit: 2, offset: 2) == ["Edsger", "Grace"], "fetchOffset + fetchLimit")

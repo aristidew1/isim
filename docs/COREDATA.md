@@ -65,6 +65,11 @@ Values: integers/booleans INTEGER, Double/Float/Decimal/Date REAL (dates in seco
 TEXT, Binary BLOB, UUID 16-byte BLOB, Transformable the BLOB its value transformer produces. A Decimal reads back as an
 `NSDecimalNumber` (the stored double through its shortest digits), its attribute's `attributeValueClassName`.
 
+Predicates run as SQL where they translate (the rest is evaluated in memory). As on iOS, the SQLite store reads
+`BETWEEN`'s bounds as expressions: `BETWEEN {lo, hi}` and an array of `NSExpression`s work, while an array of plain
+values (`BETWEEN %@` with `@[@100, @400]`) raises `NSInvalidArgumentException` (`-constantValue` sent to the value);
+the in-memory and binary stores evaluate both forms.
+
 Object IDs print as `x-coredata://<store UUID>/<Entity>/p<pk>` (temporary: `x-coredata:///<Entity>/t<UUID>`).
 
 ### Migration

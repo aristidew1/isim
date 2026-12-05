@@ -172,11 +172,15 @@ func programmaticModelTests() {
     let mctx = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
     mctx.persistentStoreCoordinator = mem
     let mg = NSEntityDescription.insertNewObject(forEntityName: "Gadget", into: mctx) as? Gadget
-    mg?.name = "mem"
+    mg?.name = "mem"; mg?.i32 = 5
     try? mctx.save()
     mctx.reset()
     check(s1?.type == NSInMemoryStoreType && (try? mctx.count(for: NSFetchRequest<Gadget>(entityName: "Gadget"))) == 1,
           "NSInMemoryStoreType: insertNewObject(forEntityName:into:), save, count")
+    let between = NSFetchRequest<Gadget>(entityName: "Gadget"); between.predicate = NSPredicate(format: "i32 BETWEEN %@", [1, 10] as NSArray)
+    var memCount: Int?
+    let memRaised = CDTCatchException { memCount = try? mctx.count(for: between) }
+    check(memRaised == nil && memCount == 1, "NSInMemoryStoreType evaluates BETWEEN with an array of values (only the SQLite store refuses it)")
     let devnull = NSPersistentStoreDescription(url: URL(fileURLWithPath: "/dev/null"))
     let c2 = NSPersistentContainer(name: "Gadgets", managedObjectModel: model)
     c2.persistentStoreDescriptions = [devnull]

@@ -1124,7 +1124,12 @@ static NSString *cmp_sql(NSComparisonPredicate *p, NSEntityDescription *entity, 
         return [NSString stringWithFormat:@"%@ IN (%@)", col, [qs componentsJoinedByString:@", "]];
     }
     case NSBetweenPredicateOperatorType: {
-        NSArray *b = CDToManyArray(k);
+        NSMutableArray *b = [NSMutableArray array];
+        for (id x in CDToManyArray(k)) {                          /* bounds given as constant expressions (`BETWEEN %@` with expressions) */
+            if (![x isKindOfClass:[NSExpression class]]) { [b addObject:x]; continue; }
+            if ([x expressionType] != NSConstantValueExpressionType) return nil;
+            [b addObject:[x constantValue] ?: [NSNull null]];
+        }
         if (b.count != 2 || c.objectRef) return nil;
         id lo = conv(b[0]), hi = conv(b[1]);
         if (!lo || !hi) return nil;
@@ -1185,7 +1190,45 @@ static NSString *pred_sql(NSPredicate *p, NSEntityDescription *entity, NSMutable
     *exact = NO;
     return nil;
 }
+/* What Core Data's SQLite store refuses where NSPredicate itself would evaluate. Its SQL generator reads BETWEEN's
+ * bounds as expressions: -[NSSQLSimpleWhereIntermediate _generateSQLBetweenStringInContext:] sends -constantValue to
+ * each element of the right-hand collection. `BETWEEN {100, 400}` (an aggregate of constant expressions) and a constant
+ * array of NSExpressions are fine; a constant array of plain values (`BETWEEN %@` with @[@100, @400]) raises
+ * NSInvalidArgumentException, "-[__NSCFNumber constantValue]: unrecognized selector" (measured: iOS 18.6 Simulator, the
+ * fetch throws out of executeFetchRequest:error:). The same message is sent here, so it raises the same way. Stores
+ * that evaluate predicates in memory (NSInMemoryStoreType, NSBinaryStoreType) accept both forms, as on iOS. */
+static void sql_check_expression(NSExpression *e);
+static void sql_check_predicate(NSPredicate *p) {
+    if ([p isKindOfClass:[NSCompoundPredicate class]]) {
+        for (NSPredicate *s in ((NSCompoundPredicate *)p).subpredicates) sql_check_predicate(s);
+        return;
+    }
+    if (![p isKindOfClass:[NSComparisonPredicate class]]) return;
+    NSComparisonPredicate *c = (NSComparisonPredicate *)p;
+    if (c.predicateOperatorType == NSCustomSelectorPredicateOperatorType) return;
+    sql_check_expression(c.leftExpression);
+    sql_check_expression(c.rightExpression);
+    if (c.predicateOperatorType != NSBetweenPredicateOperatorType) return;
+    NSExpression *r = c.rightExpression;
+    id bounds = r.expressionType == NSAggregateExpressionType ? r.collection : r.expressionType == NSConstantValueExpressionType ? r.constantValue : nil;
+    if (![bounds isKindOfClass:[NSArray class]]) return;
+    for (id b in (NSArray *)bounds) if (![b isKindOfClass:[NSExpression class]]) (void)[b constantValue];
+}
+static void sql_check_expression(NSExpression *e) {
+    switch (e.expressionType) {
+    case NSSubqueryExpressionType: sql_check_predicate(e.predicate); break;
+    case NSFunctionExpressionType:
+        if (e.operand) sql_check_expression(e.operand);
+        for (NSExpression *a in e.arguments) if ([a isKindOfClass:[NSExpression class]]) sql_check_expression(a);
+        break;
+    case NSAggregateExpressionType:
+        for (id x in e.collection) if ([x isKindOfClass:[NSExpression class]]) sql_check_expression(x);
+        break;
+    default: break;
+    }
+}
 - (NSString *)_cd_sqlForPredicate:(NSPredicate *)predicate entity:(NSEntityDescription *)entity args:(NSMutableArray *)args exact:(BOOL *)exact {
+    if (predicate && [self.type isEqualToString:NSSQLiteStoreType]) sql_check_predicate(predicate);
     BOOL ex = YES;
     NSString *s = pred_sql(predicate, entity, args, &ex);
     if (exact) *exact = ex;
