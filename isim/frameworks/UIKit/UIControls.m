@@ -285,7 +285,7 @@ typedef NS_ENUM(NSInteger, IsimButtonStyle) { IsimPlain, IsimTinted, IsimGray, I
 /* the content insets: the ones set, else the defaults for the style and size (setDefaultContentInsets() returns to them) */
 - (NSDirectionalEdgeInsets)contentInsets { return _isimInsetsSet ? _contentInsets : [self _isim_defaultContentInsets]; }
 - (void)setContentInsets:(NSDirectionalEdgeInsets)i { _contentInsets = i; _isimInsetsSet = YES; }
-- (void)setDefaultContentInsets { _isimInsetsSet = NO; }
+- (void)_isim_resetContentInsets { _isimInsetsSet = NO; }
 + (instancetype)plainButtonConfiguration { return [self _style:IsimPlain]; }
 + (instancetype)tintedButtonConfiguration { return [self _style:IsimTinted]; }
 + (instancetype)grayButtonConfiguration { return [self _style:IsimGray]; }

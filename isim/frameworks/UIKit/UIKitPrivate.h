@@ -174,6 +174,7 @@ CGFloat isim_ui_status_bar_height(void);            /* the status bar band's hei
 @interface UIButtonConfiguration (IsimExtrasPrivate)
 - (void)_isim_copyExtrasTo:(UIButtonConfiguration *)c;
 - (NSDirectionalEdgeInsets)_isim_defaultContentInsets;
+- (void)_isim_resetContentInsets;                   /* contentInsets back to the defaults (UIControls.m) */
 @end
 @interface UISegmentedControl (IsimExtrasPrivate)
 - (void)_isim_segmentInsertedAt:(NSUInteger)i;
