@@ -522,7 +522,8 @@ enum { COL_MONTH, COL_DAY, COL_YEAR, COL_HOUR, COL_MINUTE, COL_AMPM, COL_DATE, C
 }
 
 /* ---- layout ---- */
-- (CGSize)intrinsicContentSize {
+/* the size the style's content takes */
+- (CGSize)_isim_contentSize {
     switch (self.datePickerStyle) {
     case UIDatePickerStyleWheels: return CGSizeMake(320, 216);
     case UIDatePickerStyleInline: return CGSizeMake(343, 330 + (_timePill ? 52 : 0));
@@ -534,7 +535,21 @@ enum { COL_MONTH, COL_DAY, COL_YEAR, COL_HOUR, COL_MINUTE, COL_AMPM, COL_DATE, C
     }
     }
 }
-- (CGSize)sizeThatFits:(CGSize)s { return [self intrinsicContentSize]; }
+/* compact: no intrinsic size (measured on iOS 18.6: -1 x -1); its pills size it through internal constraints instead
+   (_isim_addEngineConstraints:), at the priorities an intrinsic size would have */
+- (BOOL)_isim_compact { UIDatePickerStyle st = self.datePickerStyle; return st != UIDatePickerStyleWheels && st != UIDatePickerStyleInline; }
+- (CGSize)intrinsicContentSize { return [self _isim_compact] ? CGSizeMake(UIViewNoIntrinsicMetric, UIViewNoIntrinsicMetric) : [self _isim_contentSize]; }
+- (void)_isim_addEngineConstraints:(isim_al *)al {
+    if (![self _isim_compact] || self.translatesAutoresizingMaskIntoConstraints) return;
+    CGSize c = [self _isim_contentSize];
+    NSLayoutAttribute attrs[2] = { NSLayoutAttributeWidth, NSLayoutAttributeHeight };
+    for (int axis = 0; axis < 2; axis++) {
+        CGFloat want = axis ? c.height : c.width;
+        isim_al_add(al, self, attrs[axis], NSLayoutRelationGreaterThanOrEqual, nil, NSLayoutAttributeNotAnAttribute, 1, want, [self contentCompressionResistancePriorityForAxis:axis]);
+        isim_al_add(al, self, attrs[axis], NSLayoutRelationLessThanOrEqual, nil, NSLayoutAttributeNotAnAttribute, 1, want, [self contentHuggingPriorityForAxis:axis]);
+    }
+}
+- (CGSize)sizeThatFits:(CGSize)s { return [self _isim_contentSize]; }
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGSize b = self.bounds.size;

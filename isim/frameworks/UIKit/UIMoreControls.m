@@ -69,14 +69,16 @@ static void fill(UIColor *c, double x, double y, double w, double h, double r, d
 @implementation UISlider { BOOL _dragging; double _grab; NSMutableDictionary<NSNumber *, UIImage *> *_thumbImages, *_minTrackImages, *_maxTrackImages;
     UISliderStyle _sliderStyle; UISliderTrackConfiguration *_trackConfiguration; }
 - (instancetype)initWithFrame:(CGRect)f {
-    if ((self = [super initWithFrame:CGRectMake(f.origin.x, f.origin.y, f.size.width, f.size.height ?: 31)])) {
+    if ((self = [super initWithFrame:CGRectMake(f.origin.x, f.origin.y, f.size.width, f.size.height ?: (isim_ui_glass() ? 31 : 33))])) {
         _maximumValue = 1; _continuous = YES;
         _thumbImages = [NSMutableDictionary dictionary]; _minTrackImages = [NSMutableDictionary dictionary]; _maxTrackImages = [NSMutableDictionary dictionary];
     }
     return self;
 }
+/* the default height: 33 pt on iOS 17/18 (measured on iOS 18.6: intrinsicContentSize height 33; iOS 17 assumed the same),
+   31 on iOS 26 (not measured) */
 - (CGFloat)_height {
-    CGFloat h = 31;
+    CGFloat h = isim_ui_glass() ? 31 : 33;
     for (UIImage *i in @[_minimumValueImage ?: (id)NSNull.null, _maximumValueImage ?: (id)NSNull.null, self.currentThumbImage ?: (id)NSNull.null])
         if ([i isKindOfClass:[UIImage class]]) h = fmax(h, i.size.height);
     return h;
@@ -315,9 +317,11 @@ const NSInteger UISegmentedControlNoSegment = -1;
     if ([it isKindOfClass:[UIImage class]]) return ((UIImage *)it).size;
     return isim_ui_measure([it description], [self _font:YES], 1000, 1);
 }
+/* iOS 17/18: 31 pt tall (measured on iOS 18.6: intrinsicContentSize height 31; iOS 17 assumed the same); iOS 26: 32 (not measured) */
+static CGFloat segmented_height(void) { return isim_ui_glass() ? 32 : 31; }
 - (CGSize)intrinsicContentSize {
     CGFloat w = 0; for (NSUInteger i = 0; i < _items.count; i++) w = fmax(w, [self _contentSize:i].width + 24);
-    return CGSizeMake(fmax(1, w * _items.count), 32);
+    return CGSizeMake(fmax(1, w * _items.count), segmented_height());
 }
 - (CGSize)sizeThatFits:(CGSize)s { return [self intrinsicContentSize]; }
 - (NSUInteger)numberOfSegments { return _items.count; }
@@ -591,9 +595,18 @@ BOOL isim_ui_display_links_active(void) { for (CADisplayLink *l in display_links
         || (d == UIPageControlDirectionNatural && self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft);
 }
 - (BOOL)_progressShown { UIPageControlProgress *p = self.progress; return p && p.progressVisible; }
+/* the indicator geometry: iOS 17/18 draw 8 pt dots, one every 53/3 pt, with 10 pt at each end, in a 77/3 pt band
+   (measured on iOS 18.6: 5 pages are 108.33 x 25.67 pt; the dots are 24 px wide at 3x, 53 px apart; iOS 17 assumed
+   the same); iOS 26: 7 pt dots every 16 pt in 26 pt (not measured) */
+typedef struct { CGFloat dot, pitch, pad, band; } page_metrics;
+static page_metrics page_geometry(void) {
+    return isim_ui_glass() ? (page_metrics){ 7, 16, 8, 26 } : (page_metrics){ 8, 53.0 / 3, 10, 77.0 / 3 };
+}
 - (CGSize)sizeForNumberOfPages:(NSInteger)n {
-    CGFloat along = n > 0 ? n * 16 + 16 + ([self _progressShown] ? 16 : 0) : 0;
-    return [self _vertical] ? CGSizeMake(n > 0 ? 26 : 0, along) : CGSizeMake(along, 26);
+    page_metrics g = page_geometry();
+    CGFloat sc = UIScreen.mainScreen.scale;                       /* on the pixel grid, as UIKit sizes it */
+    CGFloat along = n > 0 ? round((n * g.pitch + 2 * g.pad + ([self _progressShown] ? 16 : 0)) * sc) / sc : 0;
+    return [self _vertical] ? CGSizeMake(n > 0 ? g.band : 0, along) : CGSizeMake(along, g.band);
 }
 - (CGSize)intrinsicContentSize { return [self sizeForNumberOfPages:_numberOfPages]; }
 - (CGSize)sizeThatFits:(CGSize)s { return [self intrinsicContentSize]; }
@@ -607,10 +620,11 @@ BOOL isim_ui_display_links_active(void) { for (CADisplayLink *l in display_links
 /* the indicators' rects along the axis (the current one stretched while a progress shows) */
 - (CGRect)_indicatorRect:(NSInteger)i {
     CGSize s = self.bounds.size; BOOL v = [self _vertical], prog = [self _progressShown];
-    double extra = prog ? 16 : 0, total = _numberOfPages * 16 - 9 + extra, len = v ? s.height : s.width, start = (len - total) / 2;
+    page_metrics g = page_geometry();
+    double extra = prog ? 16 : 0, total = (_numberOfPages - 1) * g.pitch + g.dot + extra, len = v ? s.height : s.width, start = (len - total) / 2;
     NSInteger k = [self _reversed] ? _numberOfPages - 1 - i : i, cur = [self _reversed] ? _numberOfPages - 1 - _currentPage : _currentPage;
-    double pos = start + k * 16 + (prog && k > cur ? extra : 0), size = 7 + (prog && i == _currentPage ? extra : 0), cross = (v ? s.width : s.height) / 2 - 3.5;
-    return v ? CGRectMake(cross, pos, 7, size) : CGRectMake(pos, cross, size, 7);
+    double pos = start + k * g.pitch + (prog && k > cur ? extra : 0), size = g.dot + (prog && i == _currentPage ? extra : 0), cross = (v ? s.width : s.height) / 2 - g.dot / 2;
+    return v ? CGRectMake(cross, pos, g.dot, size) : CGRectMake(pos, cross, size, g.dot);
 }
 - (NSInteger)_pageAt:(CGPoint)p {
     NSInteger best = _currentPage; double bd = INFINITY;
@@ -662,15 +676,16 @@ BOOL isim_ui_display_links_active(void) { for (CADisplayLink *l in display_links
             continue;
         }
         if (cur && prog) {                        /* the progress: a bar that fills along the stretched indicator */
-            fill(track, r.origin.x, r.origin.y, r.size.width, r.size.height, 3.5, 1);
+            fill(track, r.origin.x, r.origin.y, r.size.width, r.size.height, fmin(r.size.width, r.size.height) / 2, 1);
             double f = prog.currentProgress; BOOL v = [self _vertical], rev = [self _reversed];
-            CGRect fr = v ? CGRectMake(r.origin.x, rev ? CGRectGetMaxY(r) - r.size.height * f : r.origin.y, 7, r.size.height * f)
-                          : CGRectMake(rev ? CGRectGetMaxX(r) - r.size.width * f : r.origin.x, r.origin.y, r.size.width * f, 7);
-            if (f > 0) fill(c, fr.origin.x, fr.origin.y, fr.size.width, fr.size.height, 3.5, 1);
+            CGFloat d = page_geometry().dot;
+            CGRect fr = v ? CGRectMake(r.origin.x, rev ? CGRectGetMaxY(r) - r.size.height * f : r.origin.y, d, r.size.height * f)
+                          : CGRectMake(rev ? CGRectGetMaxX(r) - r.size.width * f : r.origin.x, r.origin.y, r.size.width * f, d);
+            if (f > 0) fill(c, fr.origin.x, fr.origin.y, fr.size.width, fr.size.height, d / 2, 1);
             continue;
         }
         double rgba[4]; isim_ui_rgba(c, rgba);
-        isim_gfx_fill_ellipse(r.origin.x, r.origin.y, 7, 7, rgba);
+        isim_gfx_fill_ellipse(r.origin.x, r.origin.y, r.size.width, r.size.height, rgba);
     }
 }
 @end

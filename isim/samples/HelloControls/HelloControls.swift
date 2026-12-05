@@ -67,6 +67,7 @@ final class ControlsViewController: UIViewController {
         let stepperRow = UIStackView(arrangedSubviews: [label("Stepper"), stepper]); stepperRow.spacing = 12
         let toggleRow = UIStackView(arrangedSubviews: [label("Switch"), toggle]); toggleRow.spacing = 12
         let spinnerRow = UIStackView(arrangedSubviews: [label("Loading"), spinner]); spinnerRow.spacing = 12
+        reportMetrics()
         let stack = UIStackView(arrangedSubviews: [title, label("Slider"), slider, stepperRow, segments, label("Progress"), progress,
                                                    spinnerRow, pages, toggleRow, menuButton, valueLabel])
         stack.axis = .vertical; stack.spacing = 14; stack.alignment = .fill
@@ -79,6 +80,32 @@ final class ControlsViewController: UIViewController {
         ])
     }
     func label(_ t: String) -> UILabel { let l = UILabel(); l.text = t; l.font = .systemFont(ofSize: 17); return l }
+
+    /// The controls' metrics and the semantic colours' values (tests/ui/test_controls.py compares them with iOS's)
+    func reportMetrics() {
+        func size(_ s: CGSize) -> String { String(format: "%gx%g", s.width, s.height) }
+        func rgba(_ c: UIColor, _ t: UITraitCollection) -> String {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            c.resolvedColor(with: t).getRed(&r, green: &g, blue: &b, alpha: &a)
+            return String(format: "%d,%d,%d,%.4f", Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()), a)
+        }
+        let sw = UISwitch(), segmented = UISegmentedControl(items: ["One", "Two"]), five = UIPageControl()
+        five.numberOfPages = 5
+        let picker = UIDatePicker(); picker.preferredDatePickerStyle = .compact; picker.datePickerMode = .date
+        var large = UIButton.Configuration.filled(); large.buttonSize = .large
+        let insets = large.contentInsets
+        let plain = UIView()
+        print("metrics: switch \(size(sw.intrinsicContentSize)) frame \(size(sw.frame.size)) trailing \(sw.alignmentRectInsets.right)"
+              + " segmented-height \(segmented.intrinsicContentSize.height) slider-height \(UISlider().intrinsicContentSize.height)"
+              + " pages5 \(size(five.intrinsicContentSize)) compact-picker \(size(picker.intrinsicContentSize))"
+              + " large-insets \(insets.top),\(insets.leading) view-opaque \(plain.isOpaque) corner \(plain.layer.cornerCurve.rawValue)"
+              + " orientation \(UIDevice.current.orientation.rawValue)")
+        let light = UITraitCollection(userInterfaceStyle: .light), dark = UITraitCollection(userInterfaceStyle: .dark)
+        let elevated = UITraitCollection(traitsFrom: [dark, UITraitCollection(userInterfaceLevel: .elevated)])
+        print("colors: tertiary \(rgba(.tertiaryLabel, light)) quaternary \(rgba(.quaternaryLabel, light)) \(rgba(.quaternaryLabel, dark))"
+              + " link-dark \(rgba(.link, dark)) elevated \(rgba(.systemBackground, elevated)) \(rgba(.secondarySystemBackground, elevated))"
+              + " contrast \(rgba(.secondaryLabel, UITraitCollection(accessibilityContrast: .high)))")
+    }
 
     func rebuildMenu() {
         let options = ["Name", "Date", "Size"].map { name in

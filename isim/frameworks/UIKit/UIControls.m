@@ -279,8 +279,13 @@ typedef NS_ENUM(NSInteger, IsimButtonStyle) { IsimPlain, IsimTinted, IsimGray, I
 @interface UIButtonConfiguration ()
 @property (nonatomic) IsimButtonStyle style;
 @end
-@implementation UIButtonConfiguration
-+ (instancetype)_style:(IsimButtonStyle)s { UIButtonConfiguration *c = [self new]; c.style = s; c.cornerStyle = UIButtonConfigurationCornerStyleDynamic; c.contentInsets = NSDirectionalEdgeInsetsMake(7, 12, 7, 12); c.imagePadding = 0; c.imagePlacement = NSDirectionalRectEdgeLeading; return c; }
+@implementation UIButtonConfiguration { BOOL _isimInsetsSet; }
+@synthesize contentInsets = _contentInsets;
++ (instancetype)_style:(IsimButtonStyle)s { UIButtonConfiguration *c = [self new]; c.style = s; c.cornerStyle = UIButtonConfigurationCornerStyleDynamic; c.imagePadding = 0; c.imagePlacement = NSDirectionalRectEdgeLeading; return c; }
+/* the content insets: the ones set, else the defaults for the style and size (setDefaultContentInsets() returns to them) */
+- (NSDirectionalEdgeInsets)contentInsets { return _isimInsetsSet ? _contentInsets : [self _isim_defaultContentInsets]; }
+- (void)setContentInsets:(NSDirectionalEdgeInsets)i { _contentInsets = i; _isimInsetsSet = YES; }
+- (void)setDefaultContentInsets { _isimInsetsSet = NO; }
 + (instancetype)plainButtonConfiguration { return [self _style:IsimPlain]; }
 + (instancetype)tintedButtonConfiguration { return [self _style:IsimTinted]; }
 + (instancetype)grayButtonConfiguration { return [self _style:IsimGray]; }
@@ -289,21 +294,27 @@ typedef NS_ENUM(NSInteger, IsimButtonStyle) { IsimPlain, IsimTinted, IsimGray, I
 + (instancetype)borderedButtonConfiguration { return [self _style:IsimGray]; }
 + (instancetype)borderedTintedButtonConfiguration { return [self _style:IsimTinted]; }
 + (instancetype)borderedProminentButtonConfiguration { return [self _style:IsimFilled]; }
-+ (instancetype)glassButtonConfiguration { UIButtonConfiguration *c = [self _style:IsimGlass]; c.cornerStyle = UIButtonConfigurationCornerStyleCapsule; c.contentInsets = NSDirectionalEdgeInsetsMake(10, 16, 10, 16); return c; }
++ (instancetype)glassButtonConfiguration { UIButtonConfiguration *c = [self _style:IsimGlass]; c.cornerStyle = UIButtonConfigurationCornerStyleCapsule; return c; }
 + (instancetype)prominentGlassButtonConfiguration { UIButtonConfiguration *c = [self glassButtonConfiguration]; c.style = IsimProminentGlass; return c; }
 + (instancetype)clearGlassButtonConfiguration { UIButtonConfiguration *c = [self glassButtonConfiguration]; c.style = IsimClearGlass; return c; }
 + (instancetype)prominentClearGlassButtonConfiguration { UIButtonConfiguration *c = [self glassButtonConfiguration]; c.style = IsimProminentClearGlass; return c; }
 - (id)copyWithZone:(NSZone *)z {
     UIButtonConfiguration *c = [UIButtonConfiguration _style:_style];
     c.title = _title; c.subtitle = _subtitle; c.image = _image; c.baseForegroundColor = _baseForegroundColor; c.baseBackgroundColor = _baseBackgroundColor;
-    c.cornerStyle = _cornerStyle; c.buttonSize = _buttonSize; c.contentInsets = _contentInsets; c.imagePadding = _imagePadding;
+    c.cornerStyle = _cornerStyle; c.buttonSize = _buttonSize; if (_isimInsetsSet) c.contentInsets = _contentInsets; c.imagePadding = _imagePadding;
     c.attributedTitle = _attributedTitle; c.attributedSubtitle = _attributedSubtitle; c.showsActivityIndicator = _showsActivityIndicator;
     c.imagePlacement = _imagePlacement; c.titlePadding = _titlePadding; c.titleAlignment = _titleAlignment;
     c.symbolContentTransition = _symbolContentTransition;
     [self _isim_copyExtrasTo:c];
     return c;
 }
-- (NSDirectionalEdgeInsets)_isim_defaultContentInsets { return _style >= IsimGlass ? NSDirectionalEdgeInsetsMake(10, 16, 10, 16) : NSDirectionalEdgeInsetsMake(7, 12, 7, 12); }
+/* the default insets: 7 x 12 pt; a large button (iOS 17/18) 15 x 20 pt around its body-size title (measured on iOS 18.6:
+   a large filled "Continue" is 50.33 pt tall, 20.33 of text; its title starts 20 pt in); glass 10 x 16 */
+- (NSDirectionalEdgeInsets)_isim_defaultContentInsets {
+    if (_style >= IsimGlass) return NSDirectionalEdgeInsetsMake(10, 16, 10, 16);
+    if (_buttonSize == UIButtonConfigurationSizeLarge && !isim_ui_glass()) return NSDirectionalEdgeInsetsMake(15, 20, 15, 20);
+    return NSDirectionalEdgeInsetsMake(7, 12, 7, 12);
+}
 @end
 
 /* ================= UIButton ================= */
@@ -527,7 +538,9 @@ void isim_ui_menu_chose(UIView *source, UIAction *a) {
 - (void)tintColorDidChange { isim_ui_set_needs_display(); }
 
 /* configuration-derived appearance */
-- (UIFont *)_font { return _configuration ? [UIFont systemFontOfSize:_configuration.buttonSize == UIButtonConfigurationSizeLarge ? 20 : _configuration.buttonSize == UIButtonConfigurationSizeSmall ? 15 : _configuration.buttonSize == UIButtonConfigurationSizeMini ? 12 : 17] : _label.font; }
+/* the configuration's title font: 17 pt, also for a large button on iOS 17/18 (measured on iOS 18.6: a large button's title is
+   as tall as a medium one's; its size comes from the insets); large 20 pt on iOS 26 (not measured), small 15, mini 12 */
+- (UIFont *)_font { return _configuration ? [UIFont systemFontOfSize:_configuration.buttonSize == UIButtonConfigurationSizeLarge ? (isim_ui_glass() ? 20 : 17) : _configuration.buttonSize == UIButtonConfigurationSizeSmall ? 15 : _configuration.buttonSize == UIButtonConfigurationSizeMini ? 12 : 17] : _label.font; }
 - (UIEdgeInsets)_insets {
     if (!_configuration) return _contentEdgeInsets;
     NSDirectionalEdgeInsets d = _configuration.contentInsets;
@@ -734,8 +747,16 @@ void isim_ui_menu_chose(UIView *source, UIAction *a) {
 /* ================= UISwitch ================= */
 @implementation UISwitch
 static CGSize switch_size(void) { return isim_ui_glass() ? CGSizeMake(63, 28) : CGSizeMake(51, 31); }   /* iOS 26: wider track */
+/* iOS 17/18: the 51 x 31 switch lays out by a 49 x 31 alignment rect, its trailing 2 pt outside it (measured on iOS 18.6:
+   intrinsicContentSize 49 x 31; in a stack view the track starts at the leading edge and the next view follows 12 pt
+   after its 49th point). iOS 17 is assumed the same (same switch); iOS 26: not measured, none. */
+static UIEdgeInsets switch_alignment(UIView *v) {
+    if (isim_ui_glass()) return UIEdgeInsetsZero;
+    return [v _isim_isRTL] ? UIEdgeInsetsMake(0, 2, 0, 0) : UIEdgeInsetsMake(0, 0, 0, 2);
+}
 - (instancetype)initWithFrame:(CGRect)f { CGSize z = switch_size(); if ((self = [super initWithFrame:CGRectMake(f.origin.x, f.origin.y, z.width, z.height)])) {} return self; }
-- (CGSize)intrinsicContentSize { return switch_size(); }
+- (UIEdgeInsets)alignmentRectInsets { return switch_alignment(self); }
+- (CGSize)intrinsicContentSize { CGSize z = switch_size(); UIEdgeInsets a = switch_alignment(self); return CGSizeMake(z.width - a.left - a.right, z.height - a.top - a.bottom); }
 - (CGSize)sizeThatFits:(CGSize)s { return switch_size(); }
 - (void)setOn:(BOOL)on { _on = on; isim_ui_set_needs_display(); }
 - (void)setOn:(BOOL)on animated:(BOOL)a { self.on = on; }
