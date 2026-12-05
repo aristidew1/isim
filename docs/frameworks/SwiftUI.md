@@ -378,8 +378,8 @@
 
 | API / feature | Status | iOS | Notes |
 |---|---|---|---|
-| `UIViewRepresentable` (coordinator, update, dismantle) | ✅ | ≤17 | |
-| `UIViewControllerRepresentable` | ✅ | ≤17 | |
+| `UIViewRepresentable` (coordinator, update, dismantle) | ✅ | ≤17 | `@MainActor @preconcurrency`, like Apple's: Swift 5 code may create one outside the main actor |
+| `UIViewControllerRepresentable` | ✅ | ≤17 | `@MainActor @preconcurrency`, like Apple's |
 | `UIHostingController` in UIKit apps | ✅ | ≤17 | its view's `intrinsicContentSize` and `sizeThatFits(_:)` are the content's ideal size (`UIView.noIntrinsicMetric` along an axis the content fills), so Auto Layout and `UIStackView` size it (adapted). Tested (HelloInterfaceStyle) |
 | `UIHostingController.sizingOptions`, `UIHostingControllerSizingOptions` | ✅ | ≤17 | `.preferredContentSize` keeps `preferredContentSize` at the ideal size after each render, `.intrinsicContentSize` invalidates the view's intrinsic size when it changes (adapted). Tested (HelloInterfaceStyle) |
 | `sizeThatFits(_:uiView:context:)` on representables | ✅ | ≤17 | also `sizeThatFits(_:uiViewController:context:)`; tested (HelloKeys) |

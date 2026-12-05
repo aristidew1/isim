@@ -744,7 +744,7 @@ extension PrimitiveButtonStyle where Self == BorderedProminentButtonStyle { publ
 
 // MARK: - UIViewRepresentable
 
-@MainActor public protocol UIViewRepresentable: View where Body == Never {
+@MainActor @preconcurrency public protocol UIViewRepresentable: View where Body == Never {
     associatedtype UIViewType: UIView
     associatedtype Coordinator = Void
     func makeUIView(context: Context) -> UIViewType
@@ -810,7 +810,7 @@ final class _RepresentableNode<R: UIViewRepresentable>: _Node {
     }
 }
 
-@MainActor public protocol UIViewControllerRepresentable: View where Body == Never {
+@MainActor @preconcurrency public protocol UIViewControllerRepresentable: View where Body == Never {
     associatedtype UIViewControllerType: UIViewController
     associatedtype Coordinator = Void
     func makeUIViewController(context: Context) -> UIViewControllerType
