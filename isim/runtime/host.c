@@ -1050,6 +1050,17 @@ static void isim_no_auto_hyphens(PangoLayout *l) {
     pango_layout_set_attributes(l, al);
     pango_attr_list_unref(al);
 }
+/* A width offered to text is often its own measured width after a trip through layout and the pixel grid, a fraction
+   of a point short of it (a SwiftUI button gives its label exactly the label's ideal width). CoreText never sees that
+   gap (UIKit and SwiftUI round measured text sizes up); Pango would break the line. Text whose single line is at most
+   1 pt wider than the offered width stays on one line, in measurement and drawing alike. Call after the text is set. */
+static void isim_wrap_tolerance(PangoLayout *l, double maxw) {
+    if (maxw <= 0) return;
+    pango_layout_set_width(l, -1);
+    PangoRectangle log; pango_layout_get_extents(l, NULL, &log);
+    double one = (double)log.width / PANGO_SCALE;
+    pango_layout_set_width(l, (int)((one <= maxw + 1.0 ? fmax(maxw, one + 0.5) : maxw) * PANGO_SCALE));
+}
 static PangoLayout *layout_for_family(const char *utf8, const char *family, double size, double weight, int style, double maxw, int lines, int align) {
     int mono = style & 1;
     PangoLayout *l = pango_layout_new(pctx);
@@ -1071,7 +1082,7 @@ static PangoLayout *layout_for_family(const char *utf8, const char *family, doub
     pango_font_description_free(fd);
     pango_layout_set_text(l, utf8 ? utf8 : "", -1);
     isim_no_auto_hyphens(l);
-    if (maxw > 0) { pango_layout_set_width(l, (int)(maxw * PANGO_SCALE)); pango_layout_set_wrap(l, PANGO_WRAP_WORD_CHAR); }
+    if (maxw > 0) { pango_layout_set_wrap(l, PANGO_WRAP_WORD_CHAR); isim_wrap_tolerance(l, maxw); }
     if (lines > 0 && maxw > 0) { pango_layout_set_height(l, -lines); pango_layout_set_ellipsize(l, PANGO_ELLIPSIZE_END); }
     set_visual_alignment(l, align);
     return l;
@@ -2218,6 +2229,7 @@ static PangoLayout *layout_markup(const char *markup, double maxw, int lines, in
     PangoLayout *l = layout_for_family("", NULL, 17, 400, 0, maxw, lines, align);
     pango_layout_set_markup(l, markup ? markup : "", -1);
     isim_no_auto_hyphens(l);
+    isim_wrap_tolerance(l, maxw);
     set_visual_alignment(l, align);
     if (spacing > 0) pango_layout_set_spacing(l, (int)(spacing * PANGO_SCALE));
     return l;

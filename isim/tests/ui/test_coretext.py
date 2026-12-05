@@ -118,7 +118,9 @@ def test_coretext(launch):
     assert re.search(r"lines 4 first top 22\.85 step 38\.62 ranges 0\+4,4\+4,8\+1,9\+4", p), \
         "spacing before (8) at the top, after (12) + before between paragraphs; an empty paragraph is a line"
     assert has("separators lines 3 ranges 0+3,3+2,5+1"), "\\r\\n and U+2029 end paragraphs and belong to their lines"
-    assert re.search(r"break word 5 char 11 clip lines 1 width [0-9]{3}", log), "word / character wrapping, clipping"
+    # char: as many characters as fit in 120 points with no hyphen (CoreText draws none; Pango's inserted hyphen used to
+    # take one character's room)
+    assert re.search(r"break word 5 char 12 clip lines 1 width [0-9]{3}", log), "word / character wrapping, clipping"
     assert has("truncate tail lines 1 fits true head 1 true middle 1 true"), "truncation modes give one line that fits"
     assert has("truncated line fits true glyphs true"), "CTLineCreateTruncatedLine"
     tb = nums(line("tabs left"))
