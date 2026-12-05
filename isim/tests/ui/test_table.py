@@ -9,14 +9,15 @@ from isimtest import count_px, rgb
 
 
 def sticky_header(dump):
-    """A plain section header pinned under the navigation bar: its y is the content offset plus the 106 pt bar."""
+    """A plain section header pinned under the navigation bar: its y is the content offset plus the bar's bottom, 100.33
+    (UIKit's bar starts below the status bar, at y 56.33 on the iPhone 16 Pro, and is 44 tall)."""
     off = 0
     for line in dump.splitlines():
         m = re.search(r"UITableView \(.*offset (-?[0-9.]+)", line)
         if m:
             off = float(m.group(1))
         h = re.search(r"UITableViewHeaderFooterView \(0 (-?[0-9.]+);", line)
-        if h and off > 500 and 105.5 < float(h.group(1)) - off < 106.5:
+        if h and off > 500 and 99.8 < float(h.group(1)) - off < 100.9:
             return True
     return False
 

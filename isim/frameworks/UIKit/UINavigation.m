@@ -17,7 +17,7 @@
 - (BOOL)_isim_topIsLarge; - (CGFloat)_isim_largeHeight;
 @end
 @interface UITabBarController (IsimNav)
-- (void)_isim_updateTabBar; - (void)_isim_layoutContainer;
+- (void)_isim_updateTabBar; - (void)_isim_layoutContainer; - (void)_isim_updateOverlays;
 @end
 @interface UINavigationController (IsimNav)
 - (void)_isim_layoutContainer;
@@ -745,8 +745,7 @@ int search_spot(UINavigationItem *it, UINavigationController *nav, UIView *v) {
         _back = [__IsimBackButton new]; _back.accessibilityIdentifier = @"nav-back";
         [_back addTarget:self action:@selector(_isim_backTapped) forControlEvents:UIControlEventTouchUpInside]; [self addSubview:_back];
         _standardAppearance = [UINavigationBarAppearance new];
-        self.clipsToBounds = YES;
-        self.accessibilityIdentifier = @"nav-bar";
+        self.accessibilityIdentifier = @"nav-bar";        /* (not clipped: in a navigation controller its background reaches up behind the status bar) */
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(_isim_itemChanged:) name:BarItemChanged object:nil];
     }
     return self;
@@ -940,16 +939,17 @@ static void set_label_text(UILabel *l, NSString *plain, NSAttributedString *attr
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
+    /* _isim_safeTop: how far above the bar its background reaches (a navigation controller's bar sits under the status bar) */
     CGFloat W = self.bounds.size.width, top = self._isim_safeTop, extra = self._isim_largeExtra;
     BOOL large = [self _isim_topIsLarge];
     UINavigationItem *item = self.topItem, *prev = self.backItem;
     /* background: transparent at the scroll edge (iOS 15+), the standard appearance once content is under the bar */
     UINavigationBarAppearance *ap = [self _isim_appearance];
     if (_barTintColor && self._isim_scrolledEdge && !self.topItem.standardAppearance) { UINavigationBarAppearance *o = [ap copy]; o.backgroundColor = _barTintColor; ap = o; }
-    _bg.frame = self.bounds; [_bg apply:ap]; [_bg setNeedsLayout];
+    _bg.frame = CGRectMake(0, -top, W, self.bounds.size.height + top); [_bg apply:ap]; [_bg setNeedsLayout];
     for (UIView *v in _itemViews) [v removeFromSuperview];
     [_itemViews removeAllObjects];
-    CGFloat margin = W > 400 ? 20 : 16, y = top;
+    CGFloat margin = W > 400 ? 20 : 16, y = 0;
     /* back button or left items */
     CGFloat leftEnd = margin;
     BOOL showBack = prev && !item.hidesBackButton && (!item.leftBarButtonItems.count || item.leftItemsSupplementBackButton);
@@ -1530,10 +1530,34 @@ static char kToolbarItems, kTabBarItem, kHidesBottom, kEditing, kEditItem;
     return search_spot(ni, self, _bar) == SEARCH_TOOLBAR && !ni.searchController.active;
 }
 - (CGFloat)_isim_toolbarContent { return [self _isim_toolbarShown] ? 44 : 0; }
+/* the container's safe area (its own view's) */
+- (UIEdgeInsets)_isim_hostSafeInsets {
+    UIView *host = self.viewIfLoaded;
+    if (!host) return UIEdgeInsetsZero;
+    if (!host.window) { const struct isim_device *d = isim_ui_device(); return UIEdgeInsetsMake(d->safe_top, d->safe_left, d->safe_bottom, d->safe_right); }
+    return isim_ui_safe_insets_for_rect(host, [host convertRect:host.bounds toView:nil]);
+}
+/* where the bar starts: under the status bar when the container's safe area top is the screen's (UIKit: y 56.33 on an
+   iPhone 16 Pro, whose safe area starts at 62; the bar's background reaches up behind the status bar), else at the
+   container's safe area top */
+- (CGFloat)_isim_barTop {
+    UIView *host = self.viewIfLoaded;
+    CGFloat safeTop = [self _isim_hostSafeInsets].top;
+    if (safeTop <= 0) return 0;
+    CGFloat hostY = host.window ? [host convertPoint:CGPointZero toView:nil].y : 0;
+    const struct isim_device *d = isim_ui_device();
+    if (fabs(hostY + safeTop - d->safe_top) < 0.5) return fmax(0, fmin(safeTop, isim_ui_status_bar_height() - hostY));
+    return safeTop;
+}
+/* the children's safe area: the navigation bar and the toolbar lie over their views (UIKit's content overlay insets; their
+   additionalSafeAreaInsets stay the app's) */
 - (void)_isim_updateInsets {
     if (_minimizedItem && _minimizedItem != self.topViewController.navigationItem) { _minimizedItem = nil; _bar.alpha = 1; _bar.userInteractionEnabled = YES; }   /* another item on top */
-    CGFloat top = [self _isim_barMinimizedAdjustingSafeArea] ? 0 : [self _isim_barContent];
-    for (UIViewController *vc in _stack) vc.additionalSafeAreaInsets = UIEdgeInsetsMake(top, 0, [self _isim_toolbarContent], 0);
+    CGFloat content = [self _isim_barMinimizedAdjustingSafeArea] ? 0 : [self _isim_barContent];
+    CGFloat sc = UIScreen.mainScreen.scale;                       /* on the pixel grid (iPhone 16 Pro: 301/3 under the bar) */
+    CGFloat top = content > 0 ? round(([self _isim_barTop] + content) * sc) / sc : 0;
+    CGFloat tool = [self _isim_toolbarContent], bottom = tool > 0 ? tool + [self _isim_hostSafeInsets].bottom : 0;
+    for (UIViewController *vc in _stack) vc._isim_contentOverlayInsets = UIEdgeInsetsMake(top, 0, bottom, 0);
 }
 - (void)_isim_install:(UIViewController *)vc {
     UIView *v = vc.view, *host = self.viewIfLoaded;
@@ -1579,8 +1603,7 @@ static char kToolbarItems, kTabBarItem, kHidesBottom, kEditing, kEditItem;
 }
 - (void)_isim_layoutBar {
     UIView *host = self.viewIfLoaded; if (!host) return;
-    CGFloat W = host.bounds.size.width, safeTop = isim_ui_safe_insets_for_rect(host, [host convertRect:host.bounds toView:nil]).top;
-    if (!host.window) safeTop = isim_ui_device()->safe_top;
+    CGFloat W = host.bounds.size.width, top = [self _isim_barTop];
     BOOL large = [_bar _isim_topIsLarge];
     UIScrollView *sv = _tracked;
     CGFloat y = sv ? sv.contentOffset.y + sv.adjustedContentInset.top : 0;   /* 0 = resting at the top */
@@ -1588,10 +1611,10 @@ static char kToolbarItems, kTabBarItem, kHidesBottom, kEditing, kEditItem;
     CGFloat searchH = [self _isim_searchBarHeight], search = searchH;
     if (searchH > 0 && self.topViewController.navigationItem.hidesSearchBarWhenScrolling) { search = fmin(searchH, fmax(0, searchH - y)); y = fmax(0, y - searchH); }
     CGFloat L = [_bar _isim_largeHeight], extra = large ? fmin(L, fmax(0, L - y)) : 0;
-    _bar._isim_safeTop = safeTop; _bar._isim_largeExtra = extra; _bar._isim_searchExtra = search;
+    _bar._isim_safeTop = top; _bar._isim_largeExtra = extra; _bar._isim_searchExtra = search;
     _bar._isim_scrolledEdge = large ? y > L - 0.5 : y > 0.5;
     _bar._isim_edgeScrollView = sv; if (_toolbar) _toolbar._isim_edgeScrollView = sv;
-    _bar.frame = CGRectMake(0, 0, W, safeTop + 44 + extra + search);
+    _bar.frame = CGRectMake(0, top, W, 44 + extra + search);      /* below the status bar; the background reaches up to 0 */
     [_bar setNeedsLayout]; [_bar layoutIfNeeded];
 }
 - (void)_isim_layoutContainer {
@@ -2480,15 +2503,25 @@ static char kSidebarShown;
     if ([s isKindOfClass:[UINavigationController class]]) for (UIViewController *c in ((UINavigationController *)s).viewControllers) if (c != ((UINavigationController *)s).viewControllers.firstObject && c.hidesBottomBarWhenPushed) hide = YES;
     _barHidden = hide;
     _bar.hidden = hide;
-    int mode = tabbar_mode();                 /* iPad top bar (iOS 18+): sits in the navigation bar row, no bottom inset */
+    [self _isim_updateOverlays];
+    [self.viewIfLoaded setNeedsLayout];
+}
+/* the bar (and the iOS 26 accessory) lie over the children's views: UIKit's content overlay insets (their
+   additionalSafeAreaInsets stay the app's). iPad top bar (iOS 18+): in the navigation bar row, nothing at the bottom */
+- (void)_isim_updateOverlays {
+    BOOL hide = _barHidden;
+    int mode = tabbar_mode();
     CGFloat accessory = _bottomAccessory && !hide && isim_ui_glass() ? 56 : 0;   /* iOS 26: the accessory above the bar */
     NSArray *all = _vcs; UIViewController *more = objc_getAssociatedObject(self, &kMoreNav);
     if (more) all = [all arrayByAddingObject:more];
-    for (UIViewController *c in all) c.additionalSafeAreaInsets = UIEdgeInsetsMake(0, 0, (hide || mode >= 2 ? 0 : 49) + accessory, 0);
-    [self.viewIfLoaded setNeedsLayout];
+    UIView *host = self.viewIfLoaded;
+    CGFloat safeBottom = host.window ? isim_ui_safe_insets_for_rect(host, [host convertRect:host.bounds toView:nil]).bottom : isim_ui_device()->safe_bottom;
+    CGFloat bottom = mode >= 2 ? (accessory > 0 ? safeBottom + accessory : 0) : hide ? 0 : 49 + safeBottom + accessory;
+    for (UIViewController *c in all) c._isim_contentOverlayInsets = UIEdgeInsetsMake(0, 0, bottom, 0);
 }
 - (void)_isim_layoutContainer {
     UIView *host = self.viewIfLoaded; if (!host) return;
+    [self _isim_updateOverlays];                         /* (the safe area may have changed: a rotation) */
     CGFloat H = host.bounds.size.height, W = host.bounds.size.width;
     CGFloat safeBottom = isim_ui_safe_insets_for_rect(host, [host convertRect:host.bounds toView:nil]).bottom;
     if (!host.window) safeBottom = isim_ui_device()->safe_bottom;

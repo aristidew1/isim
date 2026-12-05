@@ -65,17 +65,22 @@ UIEdgeInsets isim_ui_effective_margins(UIView *v) {
     UIView *sup = v.superview;
     if (!sup || ![get(v, &kPreserves) boolValue]) return m;
     UIEdgeInsets sm = isim_ui_effective_margins(sup);
-    CGRect f = v.frame; CGSize s = sup.bounds.size;
-    m.left = fmax(m.left, sm.left - CGRectGetMinX(f));
-    m.right = fmax(m.right, sm.right - (s.width - CGRectGetMaxX(f)));
-    m.top = fmax(m.top, sm.top - CGRectGetMinY(f));
-    m.bottom = fmax(m.bottom, sm.bottom - (s.height - CGRectGetMaxY(f)));
+    /* a scroll view whose content insets take in the safe area keeps that part of its margins from its content, as it keeps
+       the safe area (isim_ui_safe_rect): a table's cells preserve its side margins, not the bars' height */
+    if ([sup isKindOfClass:[UIScrollView class]] && [(UIScrollView *)sup _isim_adjustsContentInsetForSafeArea] && sup.insetsLayoutMarginsFromSafeArea) {
+        UIEdgeInsets s = sup.safeAreaInsets;
+        sm = UIEdgeInsetsMake(fmax(0, sm.top - s.top), fmax(0, sm.left - s.left), fmax(0, sm.bottom - s.bottom), fmax(0, sm.right - s.right));
+    }
+    /* the superview's margins are measured in its bounds (a scroll view's: where it is scrolled to) */
+    CGRect f = v.frame, b = sup.bounds;
+    m.left = fmax(m.left, CGRectGetMinX(b) + sm.left - CGRectGetMinX(f));
+    m.right = fmax(m.right, CGRectGetMaxX(f) - (CGRectGetMaxX(b) - sm.right));
+    m.top = fmax(m.top, CGRectGetMinY(b) + sm.top - CGRectGetMinY(f));
+    m.bottom = fmax(m.bottom, CGRectGetMaxY(f) - (CGRectGetMaxY(b) - sm.bottom));
     return m;
 }
-CGRect isim_ui_margins_rect(UIView *v) {
-    CGRect r = v.insetsLayoutMarginsFromSafeArea ? UIEdgeInsetsInsetRect(v.bounds, v.safeAreaInsets) : v.bounds;
-    return UIEdgeInsetsInsetRect(r, isim_ui_effective_margins(v));
-}
+/* (the margins include the safe area: -[UIView layoutMargins]) */
+CGRect isim_ui_margins_rect(UIView *v) { return UIEdgeInsetsInsetRect(v.bounds, isim_ui_effective_margins(v)); }
 UIEdgeInsets isim_ui_alignment_insets(id item) {
     if (![item isKindOfClass:[UIView class]]) return UIEdgeInsetsZero;
     static IMP base;

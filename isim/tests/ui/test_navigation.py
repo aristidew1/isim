@@ -23,16 +23,26 @@ def test_navigation(launch, ios):
     app.wait_for(id="tab-Library")
     assert app.find(id="tab-Inbox"), "tab bar with items"
     assert app.find(id="bar-Sort"), "large title bar items"
-    assert nav_bar_height(app) == 158, "large title"
+    # the bar starts below the status bar (its background reaches up behind it): 44 pt, 96 with a large title (UIKit on the
+    # iPhone 16 Pro, iOS 18.6: y 56.33, height 44 / 96)
+    assert nav_bar_height(app) == 96, "large title"
+    g = app.wait_log(r"^geometry: bar ([\d.]+),([\d.]+) safe ([\d.]+),([\d.]+) margins ([\d.]+),([\d.]+),([\d.]+) additional ([\d.]+),([\d.]+)$")
+    bar_y, bar_h, safe_t, safe_b, m_t, m_l, m_b, add_t, add_b = map(float, g.groups())
+    assert bar_h == 96 and abs(bar_y + bar_h - safe_t) < 0.01, f"the safe area starts under the bar ({bar_y} + {bar_h}, {safe_t})"
+    assert safe_b == 83, "the tab bar (49 pt) over the home indicator's 34"
+    assert (m_t, m_l, m_b) == (safe_t, 16, safe_b), "the root view's margins: the safe area plus 0, 16, 0, 16"
+    assert (add_t, add_b) == (0, 0), "the bars do not touch the controller's additionalSafeAreaInsets"
+    if int(str(ios[0] or "18").split(".")[0]) == 18:
+        assert abs(bar_y - 169 / 3) < 0.01, f"iPhone 16 Pro: the bar at y 56.33 ({bar_y})"
 
     # Each drag ends with the finger held still, so it lifts with no velocity and the list moves by exactly the drag:
     # a fling's length depends on when the last touch moves are handled, and on a busy runner the first drag could
     # fling farther than the second, leaving the list short of the top (#100). 300 pt up collapses the title; 400 pt
     # down overshoots the top and springs back to rest exactly there.
     app.drag(200, 600, 200, 300, 0.4, hold=0.3)
-    app.wait_until(lambda: nav_bar_height(app) == 106, what="large title collapses on scroll")
+    app.wait_until(lambda: nav_bar_height(app) == 44, what="large title collapses on scroll")
     app.drag(200, 300, 200, 700, 0.4, hold=0.3)
-    app.wait_until(lambda: nav_bar_height(app) == 158, what="large title expands again")
+    app.wait_until(lambda: nav_bar_height(app) == 96, what="large title expands again")
 
     app.wait_for(id="book-3").tap()
     app.wait_log("detail 3 appears")

@@ -280,7 +280,7 @@ CGRect isim_ui_space_convert_rect(id<UICoordinateSpace> space, CGRect r, id<UICo
     return CGRectMake(fmin(a.x, b.x), fmin(a.y, b.y), fabs(b.x - a.x), fabs(b.y - a.y));
 }
 @implementation UIView
-@synthesize layer = _layer;
+@synthesize layer = _layer, layoutMargins = _layoutMargins;
 + (Class)layerClass { return [__IsimViewLayer class]; }
 /* the scale content draws at: the screen's until set; adapted: isim draws views at the screen's scale, the value goes
    to the layer's contentsScale (what a CATiledLayer or an offscreen render reads) */
@@ -618,23 +618,38 @@ static inline CGPoint from_superview(UIView *v, CGPoint p, CGRect frame, CGPoint
 - (CGRect)convertRect:(CGRect)r fromCoordinateSpace:(id<UICoordinateSpace>)s { return [s isKindOfClass:[UIView class]] ? [self convertRect:r fromView:(UIView *)s] : isim_ui_space_convert_rect(self, r, s, NO); }
 
 /* ---- safe area & margins ---- */
-/* The safe area in window coordinates for content inside `v`: the device's safe area, narrowed by the
- * additionalSafeAreaInsets of every view controller whose view encloses `v` (navigation/tab bars). */
+/* The safe area in window coordinates for content inside `v`: the device's safe area; for every view controller whose
+ * view encloses `v`, moved in to at least the bars its container lays over it (its content overlay insets: navigation
+ * bar, toolbar, tab bar), then narrowed by its additionalSafeAreaInsets, as UIKit combines them (the larger of the
+ * inherited safe area and the bars, plus the additional insets). */
 CGRect isim_ui_safe_rect(UIView *v) {
     UIWindow *w = v.window;
     if (!w) return CGRectNull;
     const struct isim_device *d = isim_ui_device();
     CGRect r = CGRectMake(d->safe_left, d->safe_top, MAX(0, w.bounds.size.width - d->safe_left - d->safe_right), MAX(0, w.bounds.size.height - d->safe_top - d->safe_bottom));
-    NSMutableArray *chain = [NSMutableArray array];
-    for (UIView *x = v; x && x != (UIView *)w; x = x.superview) [chain insertObject:x atIndex:0];
-    for (UIView *a in chain) {
+    enum { MAX_DEPTH = 256 };
+    __unsafe_unretained UIView *chain[MAX_DEPTH]; int n = 0;
+    for (UIView *x = v; x && x != (UIView *)w && n < MAX_DEPTH; x = x.superview) chain[n++] = x;
+    while (n > 0) {
+        UIView *a = chain[--n];
+        /* a scroll view whose content insets take in the safe area keeps it from its content: what scrolls under the bars
+           (a table's cells) has no safe area insets of its own, wherever it is scrolled to */
+        if (n > 0 && [a isKindOfClass:[UIScrollView class]] && [(UIScrollView *)a _isim_adjustsContentInsetForSafeArea]) {
+            r = CGRectInfinite;
+            continue;
+        }
         UIViewController *vc = [a _isim_viewController];
         if (!vc) continue;
-        UIEdgeInsets add = vc.additionalSafeAreaInsets;
-        if (UIEdgeInsetsEqualToEdgeInsets(add, UIEdgeInsetsZero)) continue;
+        UIEdgeInsets add = vc.additionalSafeAreaInsets, over = vc._isim_contentOverlayInsets;
+        if (UIEdgeInsetsEqualToEdgeInsets(add, UIEdgeInsetsZero) && UIEdgeInsetsEqualToEdgeInsets(over, UIEdgeInsetsZero)) continue;
         CGRect af = a.superview ? [a.superview convertRect:a.frame toView:nil] : a.frame;
         CGRect inner = CGRectIntersection(r, af);
         if (CGRectIsNull(inner)) inner = af;
+        if (!UIEdgeInsetsEqualToEdgeInsets(over, UIEdgeInsetsZero)) {
+            CGFloat x0 = MAX(CGRectGetMinX(inner), CGRectGetMinX(af) + over.left), y0 = MAX(CGRectGetMinY(inner), CGRectGetMinY(af) + over.top);
+            CGFloat x1 = MIN(CGRectGetMaxX(inner), CGRectGetMaxX(af) - over.right), y1 = MIN(CGRectGetMaxY(inner), CGRectGetMaxY(af) - over.bottom);
+            inner = CGRectMake(x0, y0, MAX(0, x1 - x0), MAX(0, y1 - y0));
+        }
         r = UIEdgeInsetsInsetRect(inner, add);
     }
     return r;
@@ -656,10 +671,19 @@ UIEdgeInsets isim_ui_safe_insets_for_rect(UIView *v, CGRect inWin) {
     _layoutMargins = m; isim_ui_constraints_changed(); [self setNeedsLayout];
     [self layoutMarginsDidChange];
 }
+/* the margins in effect: the ones set, plus the safe area when insetsLayoutMarginsFromSafeArea (as UIKit reports them:
+   measured on iOS 18.6, a view controller's root view under the 62 / 34 pt safe area has margins 62, 16, 34, 16) */
+- (UIEdgeInsets)layoutMargins {
+    UIEdgeInsets m = _layoutMargins;
+    if (!_window || !self.insetsLayoutMarginsFromSafeArea) return m;
+    UIEdgeInsets s = self.safeAreaInsets;
+    return UIEdgeInsetsMake(m.top + s.top, m.left + s.left, m.bottom + s.bottom, m.right + s.right);
+}
 /* leading / trailing are the right / left margins right to left */
 - (NSDirectionalEdgeInsets)directionalLayoutMargins {
     BOOL rtl = [self _isim_isRTL];
-    return NSDirectionalEdgeInsetsMake(_layoutMargins.top, rtl ? _layoutMargins.right : _layoutMargins.left, _layoutMargins.bottom, rtl ? _layoutMargins.left : _layoutMargins.right);
+    UIEdgeInsets m = self.layoutMargins;
+    return NSDirectionalEdgeInsetsMake(m.top, rtl ? m.right : m.left, m.bottom, rtl ? m.left : m.right);
 }
 - (void)setDirectionalLayoutMargins:(NSDirectionalEdgeInsets)m {
     BOOL rtl = [self _isim_isRTL];
@@ -791,7 +815,9 @@ static int al_attr_terms(id item, NSLayoutAttribute a, unsigned gen, BOOL rtl, i
     int *v = al_vars(item, gen);
     if (!v) return 0;
     *offset = 0;
-    UIEdgeInsets m = [item isKindOfClass:[UIView class]] ? isim_ui_effective_margins(item) : UIEdgeInsetsZero;
+    BOOL margin = a == NSLayoutAttributeLeadingMargin || a == NSLayoutAttributeTrailingMargin || a == NSLayoutAttributeLeftMargin || a == NSLayoutAttributeRightMargin
+        || a == NSLayoutAttributeTopMargin || a == NSLayoutAttributeBottomMargin || a == NSLayoutAttributeCenterXWithinMargins || a == NSLayoutAttributeCenterYWithinMargins;
+    UIEdgeInsets m = margin && [item isKindOfClass:[UIView class]] ? isim_ui_effective_margins(item) : UIEdgeInsetsZero;   /* (they include the safe area) */
     /* the alignment rect (frame inset by alignmentRectInsets) is what the edges, centres and sizes describe */
     UIEdgeInsets ai = isim_ui_alignment_insets(item);
     if (!UIEdgeInsetsEqualToEdgeInsets(ai, UIEdgeInsetsZero)) {

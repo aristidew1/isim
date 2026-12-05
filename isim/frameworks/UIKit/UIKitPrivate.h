@@ -152,6 +152,13 @@ void isim_ui_draw_attributed(NSAttributedString *s, UIFont *_Nullable font, UICo
 - (void)_isim_didAppear;
 - (NSArray<UIViewController *> *)_isim_visibleChildren;
 - (BOOL)_isim_isVisible;
+/* what a container's bars cover of the controller's view, from its edges (UIKit's content overlay insets): the safe area
+   reaches at least that far in; additionalSafeAreaInsets stay the app's (UIViewControllerExtras.m) */
+@property (nonatomic, setter=_isim_setContentOverlayInsets:) UIEdgeInsets _isim_contentOverlayInsets;
+@end
+CGFloat isim_ui_status_bar_height(void);            /* the status bar band's height, in portrait (UISceneExtras.m) */
+@interface UIScrollView (IsimSafeArea)
+- (BOOL)_isim_adjustsContentInsetForSafeArea;      /* its adjusted content insets take in the safe area (UIScrollView.m) */
 @end
 
 @interface UIControl (IsimPrivate)

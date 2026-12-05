@@ -192,7 +192,9 @@ def test_controls(launch):
         "spinning=true labels=2" in log, "IB attributes reach the controls"
     assert "corner=12.0 tag=teal-pill codedInit=true field=Your name" in log, \
         "user defined runtime attributes; init(coder:) only"
-    assert "(110.667 539; 181 x 40) id=rounded-view" in first + controls, \
+    # (under the navigation bar's bottom, 100.33 as UIKit puts it on the iPhone 16 Pro; the stack holds a 33-pt slider and a
+    # 31-pt segmented control, their iOS 18 heights)
+    assert "(110.667 534.333; 181 x 40) id=rounded-view" in first + controls, \
         "IB constraints: 1:2 width, priority, placeholder dropped"
     assert all(s in log for s in ("controls: switch false", "controls: stepper 3", "controls: segment 2",
                                   "controls: slider")), "actions: switch / stepper / segment / slider"

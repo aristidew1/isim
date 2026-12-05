@@ -23,7 +23,8 @@ def test_search_in_toolbar_iphone(launch, ios):
         app.wait_log(r"^hsb placement preferred 1 effective 2$")       # inline is stacked on iPhone before iOS 26
         f = screen_frames(app.wait_view(r"id=search-field"))
         nav, bar = f["nav-bar"], f["search-bar"]
-        assert bar[1] >= 100 and bar[1] + bar[3] <= nav[1] + nav[3] + 1, f"stacked below the title: {bar} {nav}"
+        # below the bar's 44-pt title row (the bar starts under the status bar: y 54 on the iPhone 15, 56.33 on the 16 Pro)
+        assert bar[1] >= nav[1] + 44 - 0.5 and bar[1] + bar[3] <= nav[1] + nav[3] + 1, f"stacked below the title: {bar} {nav}"
         assert app.quit() == 0
         return
 

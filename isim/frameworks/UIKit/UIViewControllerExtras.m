@@ -8,9 +8,22 @@
 
 NSExceptionName const UIViewControllerHierarchyInconsistencyException = @"UIViewControllerHierarchyInconsistencyException";
 
-static char k_respects, k_edges, k_opaque, k_scrolls, k_captures, k_focus, k_restores, k_tracking;
+static char k_respects, k_edges, k_opaque, k_scrolls, k_captures, k_focus, k_restores, k_tracking, k_overlay;
 static NSNumber *num(id o, const void *k) { return objc_getAssociatedObject(o, k); }
 static void set_num(id o, const void *k, NSNumber *n) { objc_setAssociatedObject(o, k, n, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+
+/* the bars a container lays over the controller's view (navigation bar, toolbar, tab bar): isim_ui_safe_rect moves the
+   safe area in to at least these, as UIKit does with its content overlay insets (not through additionalSafeAreaInsets,
+   which stay the app's own) */
+@implementation UIViewController (IsimContentOverlay)
+- (UIEdgeInsets)_isim_contentOverlayInsets { NSValue *v = objc_getAssociatedObject(self, &k_overlay); return v ? v.UIEdgeInsetsValue : UIEdgeInsetsZero; }
+- (void)_isim_setContentOverlayInsets:(UIEdgeInsets)i {
+    if (UIEdgeInsetsEqualToEdgeInsets(i, self._isim_contentOverlayInsets)) return;
+    objc_setAssociatedObject(self, &k_overlay, UIEdgeInsetsEqualToEdgeInsets(i, UIEdgeInsetsZero) ? nil : [NSValue valueWithUIEdgeInsets:i], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    isim_ui_constraints_changed(); [self.viewIfLoaded setNeedsLayout]; isim_ui_set_needs_layout();
+    [self viewSafeAreaInsetsDidChange];
+}
+@end
 
 @implementation UIViewController (UIViewControllerExtras)
 - (BOOL)viewRespectsSystemMinimumLayoutMargins { NSNumber *n = num(self, &k_respects); return n ? n.boolValue : YES; }
