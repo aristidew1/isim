@@ -26,7 +26,10 @@ def test_scene_extras(launch, ios):
         assert "sx default browser false" in log
     if v >= 18:
         assert "sx windowing closable true protection false pointer lock none" in log
-    assert "sx status bar hidden false height 54 style 0" in log, "iPhone with the Dynamic Island: 54 pt"
+    # the Dynamic Island's status bar: 54 pt under a 59 pt safe area (iPhone 15), 169/3 pt under 62 pt (iPhone 16 Pro and
+    # later: UIKit puts a navigation bar there, at y 56.33, measured on iOS 18.6)
+    bar_h = 54 if w == 393 else 56
+    assert f"sx status bar hidden false height {bar_h} style 0" in log, f"iPhone with the Dynamic Island: {bar_h} pt"
     assert "sx status bar style now 1" in log, "the top view controller's style"
     assert "sx continue dev.isim.doc doc-1" in log, "the scene that prefers the content gets the activity"
     assert f"sx modes 1 preferred {w * 3}x{h * 3} ratio 1 current same true" in log

@@ -204,8 +204,32 @@ static void booleans(void) {
     CGPathRelease(in); CGPathRelease(out); CGPathRelease(flat);
 }
 
+/* bounding boxes: an arc that ends on an axis ends exactly there (iOS 18.6: a quarter arc of radius 10 from 0 to pi / 2
+   has its box at x 0, not cos(pi / 2) * 10 = 6.1e-16); CGPathGetPathBoundingBox leaves the control points out */
+static void bounds(void) {
+    CGMutablePathRef q = CGPathCreateMutable();
+    CGPathAddArc(q, NULL, 0, 0, 10, 0, M_PI / 2, false);
+    CGRect a = CGPathGetBoundingBox(q), b = CGPathGetPathBoundingBox(q);
+    CHECK(a.origin.x == 0 && a.origin.y == 0 && a.size.width == 10 && a.size.height == 10 && CGRectEqualToRect(a, b),
+          "quarter arc box exactly 0,0 10x10 (%.17g %.17g)", a.origin.x, b.origin.x);
+    CGPoint end = CGPathGetCurrentPoint(q);
+    CHECK(end.x == 0 && end.y == 10, "the arc ends exactly on the axis (%.17g, %.17g)", end.x, end.y);
+    CGMutablePathRef c = CGPathCreateMutable();
+    CGPathMoveToPoint(c, NULL, 0, 0);
+    CGPathAddCurveToPoint(c, NULL, 0, 100, 100, 100, 100, 0);
+    CGRect cb = CGPathGetBoundingBox(c), pb = CGPathGetPathBoundingBox(c);
+    CHECK(rect_near(cb, CGRectMake(0, 0, 100, 100), 1e-9), "bounding box: with the control points");
+    CHECK(rect_near(pb, CGRectMake(0, 0, 100, 75), 1e-9), "path bounding box: the curve's own top (75), not its controls (%g)", pb.size.height);
+    CGMutablePathRef qc = CGPathCreateMutable();
+    CGPathMoveToPoint(qc, NULL, 0, 0);
+    CGPathAddQuadCurveToPoint(qc, NULL, 50, -100, 100, 0);
+    CHECK(rect_near(CGPathGetPathBoundingBox(qc), CGRectMake(0, -50, 100, 50), 1e-9), "path bounding box: a quadratic's extreme");
+    CGPathRelease(q); CGPathRelease(c); CGPathRelease(qc);
+}
+
 int main(void) {
     @autoreleasepool {
+        bounds();
         arcs();
         stroking();
         dashing();

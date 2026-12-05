@@ -147,7 +147,7 @@ static void set_extra(UIButtonConfiguration *c, NSString *k, id v) { if (v) extr
 - (void)setImageColorTransformer:(UIConfigurationColorTransformer)t { set_extra(self, @"imageColor", [t copy]); }
 - (UIImageSymbolConfiguration *)preferredSymbolConfigurationForImage { return extra(self, @"symbolConfiguration"); }
 - (void)setPreferredSymbolConfigurationForImage:(UIImageSymbolConfiguration *)c { set_extra(self, @"symbolConfiguration", [c copy]); }
-- (void)setDefaultContentInsets { self.contentInsets = [self _isim_defaultContentInsets]; }
+- (void)setDefaultContentInsets { [self _isim_resetContentInsets]; }      /* back to the style's and size's defaults */
 - (UIButtonConfigurationIndicator)indicator { return [extra(self, @"indicator") integerValue]; }
 - (void)setIndicator:(UIButtonConfigurationIndicator)i { set_extra(self, @"indicator", @(i)); }
 - (UIConfigurationColorTransformer)indicatorColorTransformer { return extra(self, @"indicatorColor"); }

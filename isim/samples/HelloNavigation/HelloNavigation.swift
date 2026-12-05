@@ -57,6 +57,17 @@ final class ListViewController: UIViewController {
         }
     }
     override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); print("list appears") }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // the bars' geometry (tests/ui/test_navigation.py): the bar below the status bar, the safe area and the
+        // margins that come from the bars, the controller's own additionalSafeAreaInsets untouched
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let bar = self.navigationController?.navigationBar else { return }
+            let s = self.view.safeAreaInsets, m = self.view.directionalLayoutMargins, a = self.additionalSafeAreaInsets
+            print(String(format: "geometry: bar %g,%g safe %g,%g margins %g,%g,%g additional %g,%g", bar.frame.minY, bar.frame.height,
+                         s.top, s.bottom, m.top, m.leading, m.bottom, a.top, a.bottom))
+        }
+    }
 }
 
 final class DetailViewController: UIViewController {

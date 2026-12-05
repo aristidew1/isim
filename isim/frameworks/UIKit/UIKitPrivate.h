@@ -27,6 +27,7 @@ const struct isim_device *isim_ui_device(void);
 void isim_ui_perf_signpost(const char *name, int begin, const void *obj);
 void isim_ui_device_refresh(void);                    /* re-read the screen geometry after a rotation */
 void isim_ui_device_orientation_changed(int deviceOrientation);   /* the device was turned (host event) */
+UIDeviceOrientation isim_ui_device_orientation(void);             /* the device's orientation (UIDevice's reads 0 until notifications are on) */
 UIUserInterfaceStyle isim_ui_style(void);              /* style currently used to resolve dynamic colors */
 void isim_ui_push_style(UIUserInterfaceStyle s);
 void isim_ui_pop_style(void);
@@ -151,6 +152,13 @@ void isim_ui_draw_attributed(NSAttributedString *s, UIFont *_Nullable font, UICo
 - (void)_isim_didAppear;
 - (NSArray<UIViewController *> *)_isim_visibleChildren;
 - (BOOL)_isim_isVisible;
+/* what a container's bars cover of the controller's view, from its edges (UIKit's content overlay insets): the safe area
+   reaches at least that far in; additionalSafeAreaInsets stay the app's (UIViewControllerExtras.m) */
+@property (nonatomic, setter=_isim_setContentOverlayInsets:) UIEdgeInsets _isim_contentOverlayInsets;
+@end
+CGFloat isim_ui_status_bar_height(void);            /* the status bar band's height, in portrait (UISceneExtras.m) */
+@interface UIScrollView (IsimSafeArea)
+- (BOOL)_isim_adjustsContentInsetForSafeArea;      /* its adjusted content insets take in the safe area (UIScrollView.m) */
 @end
 
 @interface UIControl (IsimPrivate)
@@ -166,6 +174,7 @@ void isim_ui_draw_attributed(NSAttributedString *s, UIFont *_Nullable font, UICo
 @interface UIButtonConfiguration (IsimExtrasPrivate)
 - (void)_isim_copyExtrasTo:(UIButtonConfiguration *)c;
 - (NSDirectionalEdgeInsets)_isim_defaultContentInsets;
+- (void)_isim_resetContentInsets;                   /* contentInsets back to the defaults (UIControls.m) */
 @end
 @interface UISegmentedControl (IsimExtrasPrivate)
 - (void)_isim_segmentInsertedAt:(NSUInteger)i;
@@ -414,6 +423,9 @@ void isim_ui_timeline_capture_end(void);
 @interface UINavigationController (IsimSearch)
 - (CGFloat)_isim_searchBarHeight;
 - (NSArray<UIBarButtonItem *> *)_isim_toolbarItemsWithSearch:(NSArray<UIBarButtonItem *> *)items;   /* iOS 26 toolbar search */
+@end
+@interface UINavigationController (IsimBarTop)
+- (CGFloat)_isim_barTop;                            /* where its bar starts: below the status bar (UINavigation.m) */
 @end
 @interface UISearchBar ()
 @property (nonatomic) BOOL _isim_inNavigationBar;

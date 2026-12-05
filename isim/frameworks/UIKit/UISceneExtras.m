@@ -223,6 +223,15 @@ UIScene *isim_ui_scene_for_target(NSString *ident) {
 + (UISceneWindowingControlStyle *)unifiedStyle { return [self _isim_named:@"unified"]; }
 - (NSString *)description { return [NSString stringWithFormat:@"<UISceneWindowingControlStyle %@>", _name]; }
 @end
+/* the status bar band's height (portrait): with the Dynamic Island it ends above the safe area top, 54 pt on the devices
+   with a 59 pt safe area and 169/3 pt on those with 62 pt (measured on an iPhone 16 Pro, iOS 18.6: a navigation
+   controller's bar starts at y 56.33 under the 62 pt safe area; the other 62 pt devices are assumed the same); the
+   notch's safe area top; 20 with a Home button; an iPad's safe area top */
+CGFloat isim_ui_status_bar_height(void) {
+    const struct isim_device *d = isim_ui_device();
+    if (d->has_island) return d->safe_top >= 62 ? 169.0 / 3 : 54;
+    return d->safe_top > 20 ? d->safe_top : 20;
+}
 /* the status bar of a scene: its style and visibility follow the top view controller (UIApplication.m draws it) */
 @implementation UIStatusBarManager { __weak UIWindowScene *_scene; }
 - (UIViewController *)_top { UIWindowScene *s = _scene; return top_controller(s.keyWindow ?: s.windows.firstObject); }
@@ -240,12 +249,8 @@ UIScene *isim_ui_scene_for_target(NSString *ident) {
 }
 - (CGRect)statusBarFrame {
     if (self.isStatusBarHidden) return CGRectZero;
-    /* iPhones: 54 pt with the Dynamic Island (under its safe area top), the notch's safe area top, 20 with a Home button;
-       iPad: its safe area top */
-    const struct isim_device *d = isim_ui_device();
-    CGFloat h = d->has_island ? 54 : d->safe_top > 20 ? d->safe_top : 20;
     UIWindowScene *s = _scene;
-    return CGRectMake(0, 0, s.coordinateSpace.bounds.size.width, h);
+    return CGRectMake(0, 0, s.coordinateSpace.bounds.size.width, isim_ui_status_bar_height());
 }
 @end
 @implementation UIWindowScene (UISceneExtras)

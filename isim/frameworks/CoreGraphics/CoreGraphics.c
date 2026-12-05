@@ -1,6 +1,7 @@
 /* isim CoreGraphics: geometry, affine transforms and CGPath. Colors (CGColor.c), contexts (CGContext.c), images and
  * bitmap/PDF contexts (CGImage.c, CGBitmap.c), gradients/shadings/patterns (CGGradient.c) are in their own files. */
 #include "cg_internal.h"
+#include <float.h>
 
 const CGPoint CGPointZero = { 0, 0 };
 const CGSize CGSizeZero = { 0, 0 };
@@ -173,16 +174,29 @@ void CGPathAddArc(CGMutablePathRef p, const CGAffineTransform *m, CGFloat x, CGF
     if (fabs(a1 - a0) >= 2 * M_PI) sweep = clockwise ? -2 * M_PI : 2 * M_PI;
     CGPathAddRelativeArc(p, m, x, y, r, a0, sweep);
 }
+/* the sine and cosine of an angle, exact on the axes: at a whole number of quarter turns (to within rounding of the
+   angle) they are 0 and +-1, not cos(pi / 2) = 6.1e-17. Core Graphics' arcs end exactly there (measured on iOS 18.6: a
+   quarter arc of radius 10 from 0 to pi / 2 has its bounding box at x 0, not 6.1e-16). */
+static void arc_sincos(double a, double *s, double *c) {
+    double q = a / (M_PI / 2), n = nearbyint(q);
+    if (fabs(q - n) <= 8 * DBL_EPSILON * fmax(1, fabs(n))) {
+        long k = ((long)fmod(n, 4) + 4) % 4;
+        *c = k == 0 ? 1 : k == 2 ? -1 : 0; *s = k == 1 ? 1 : k == 3 ? -1 : 0;
+        return;
+    }
+    *s = sin(a); *c = cos(a);
+}
 void CGPathAddRelativeArc(CGMutablePathRef p, const CGAffineTransform *m, CGFloat x, CGFloat y, CGFloat r, CGFloat a0, CGFloat delta) {
-    double sx = x + r * cos(a0), sy = y + r * sin(a0);
+    double s0, c0; arc_sincos(a0, &s0, &c0);
+    double sx = x + r * c0, sy = y + r * s0;
     if (!p->count || p->els[p->count - 1].type == kCGPathElementCloseSubpath) CGPathMoveToPoint(p, m, sx, sy);
     else CGPathAddLineToPoint(p, m, sx, sy);
     int n = (int)ceil(fabs(delta) / (M_PI / 2)); if (n < 1) n = 1;
     double step = delta / n, a = a0;
     for (int i = 0; i < n; i++) {
-        double b = a + step, k = 4.0 / 3 * tan(step / 4);
-        CGPathAddCurveToPoint(p, m, x + r * (cos(a) - k * sin(a)), y + r * (sin(a) + k * cos(a)),
-                              x + r * (cos(b) + k * sin(b)), y + r * (sin(b) - k * cos(b)), x + r * cos(b), y + r * sin(b));
+        double b = a + step, k = 4.0 / 3 * tan(step / 4), sa, ca, sb, cb;
+        arc_sincos(a, &sa, &ca); arc_sincos(b, &sb, &cb);
+        CGPathAddCurveToPoint(p, m, x + r * (ca - k * sa), y + r * (sa + k * ca), x + r * (cb + k * sb), y + r * (sb - k * cb), x + r * cb, y + r * sb);
         a = b;
     }
 }
@@ -217,7 +231,45 @@ CGRect CGPathGetBoundingBox(CGPathRef p) {
     }
     return x0 > x1 ? CGRectNull : CGRectMake(x0, y0, x1 - x0, y1 - y0);
 }
-CGRect CGPathGetPathBoundingBox(CGPathRef p) { return CGPathGetBoundingBox(p); }
+/* the points of the path itself, without the control points: curves add their extremes (where a coordinate's derivative
+   is zero), as CGPathGetPathBoundingBox is documented ("the smallest rectangle that contains all points on the path") */
+static void bbox_add(double *lo, double *hi, double v) { if (v < *lo) *lo = v; if (v > *hi) *hi = v; }
+static void curve_extremes(double p0, double p1, double p2, double p3, int cubic, double *lo, double *hi) {
+    double t[2]; int n = 0;
+    if (cubic) {                                   /* B'(t) / 3 = a t^2 + b t + c */
+        double a = -p0 + 3 * p1 - 3 * p2 + p3, b = 2 * (p0 - 2 * p1 + p2), c = p1 - p0;
+        if (fabs(a) < 1e-12) { if (fabs(b) > 1e-12) t[n++] = -c / b; }
+        else { double d = b * b - 4 * a * c; if (d >= 0) { double r = sqrt(d); t[n++] = (-b + r) / (2 * a); t[n++] = (-b - r) / (2 * a); } }
+    } else {                                       /* quadratic: B'(t) / 2 = (p0 - 2 p1 + p2) t + (p1 - p0) */
+        double a = p0 - 2 * p1 + p2;
+        if (fabs(a) > 1e-12) t[n++] = (p0 - p1) / a;
+    }
+    for (int i = 0; i < n; i++) {
+        double u = t[i]; if (!(u > 0 && u < 1)) continue;
+        double w = 1 - u;
+        bbox_add(lo, hi, cubic ? w * w * w * p0 + 3 * w * w * u * p1 + 3 * w * u * u * p2 + u * u * u * p3 : w * w * p0 + 2 * w * u * p1 + u * u * p2);
+    }
+}
+CGRect CGPathGetPathBoundingBox(CGPathRef p) {
+    if (!p || !p->count) return CGRectNull;
+    double x0 = INFINITY, y0 = INFINITY, x1 = -INFINITY, y1 = -INFINITY;
+    CGPoint cur = CGPointZero, start = CGPointZero;
+    for (long i = 0; i < p->count; i++) {
+        struct pel e = p->els[i];
+        switch (e.type) {
+        case kCGPathElementMoveToPoint: cur = start = e.p[0]; bbox_add(&x0, &x1, cur.x); bbox_add(&y0, &y1, cur.y); break;
+        case kCGPathElementAddLineToPoint: cur = e.p[0]; bbox_add(&x0, &x1, cur.x); bbox_add(&y0, &y1, cur.y); break;
+        case kCGPathElementAddQuadCurveToPoint:
+            curve_extremes(cur.x, e.p[0].x, e.p[1].x, 0, 0, &x0, &x1); curve_extremes(cur.y, e.p[0].y, e.p[1].y, 0, 0, &y0, &y1);
+            cur = e.p[1]; bbox_add(&x0, &x1, cur.x); bbox_add(&y0, &y1, cur.y); break;
+        case kCGPathElementAddCurveToPoint:
+            curve_extremes(cur.x, e.p[0].x, e.p[1].x, e.p[2].x, 1, &x0, &x1); curve_extremes(cur.y, e.p[0].y, e.p[1].y, e.p[2].y, 1, &y0, &y1);
+            cur = e.p[2]; bbox_add(&x0, &x1, cur.x); bbox_add(&y0, &y1, cur.y); break;
+        case kCGPathElementCloseSubpath: cur = start; break;
+        }
+    }
+    return x0 > x1 ? CGRectNull : CGRectMake(x0, y0, x1 - x0, y1 - y0);
+}
 /* even-odd / nonzero test on the flattened polygon (curves sampled) */
 bool CGPathContainsPoint(CGPathRef p, const CGAffineTransform *m, CGPoint pt, bool eo) {
     if (!p) return false;

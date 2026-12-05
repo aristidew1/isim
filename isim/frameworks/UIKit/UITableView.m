@@ -583,9 +583,11 @@ typedef struct { NSInteger rows; CGFloat headerH, footerH, top; CGFloat *heights
 - (instancetype)initWithFrame:(CGRect)f style:(UITableViewStyle)style {
     if ((self = [super initWithFrame:f])) {
         _style = style;
-        _rowHeight = UITableViewAutomaticDimension; _estimatedRowHeight = 44;
+        /* self-sizing by default: estimatedRowHeight and sectionHeaderTopPadding are automatic (measured on iOS 18.6: both
+           read UITableViewAutomaticDimension, -1); rows are first estimated at 44 pt */
+        _rowHeight = UITableViewAutomaticDimension; _estimatedRowHeight = UITableViewAutomaticDimension;
         _sectionHeaderHeight = UITableViewAutomaticDimension; _sectionFooterHeight = UITableViewAutomaticDimension;
-        _sectionHeaderTopPadding = style == UITableViewStylePlain ? 0 : 0;
+        _sectionHeaderTopPadding = UITableViewAutomaticDimension;
         _visible = [NSMutableDictionary dictionary]; _reuse = [NSMutableDictionary dictionary];
         _cellClasses = [NSMutableDictionary dictionary]; _hfClasses = [NSMutableDictionary dictionary]; _hfReuse = [NSMutableDictionary dictionary];
         _headers = [NSMutableDictionary dictionary]; _footers = [NSMutableDictionary dictionary]; _cards = [NSMutableDictionary dictionary];
@@ -656,9 +658,17 @@ typedef struct { NSInteger rows; CGFloat headerH, footerH, top; CGFloat *heights
     CGFloat est = [d respondsToSelector:@selector(tableView:estimatedHeightForRowAtIndexPath:)] ? [d tableView:self estimatedHeightForRowAtIndexPath:ip] : _estimatedRowHeight;
     _secs[s].heights[r] = est > 0 ? est : 44; _secs[s].measured[r] = NO;
 }
+/* the room above a section's header: sectionHeaderTopPadding, automatically 22 pt in a plain table (iOS 15 and later;
+   measured on iOS 18.6: a plain table's first header at y 22, its first row at 50) and none in grouped ones; none
+   for a section without a header */
+- (CGFloat)_isim_headerPadding:(NSInteger)s {
+    if (_secs[s].headerH <= 0) return 0;
+    return _sectionHeaderTopPadding >= 0 ? _sectionHeaderTopPadding : _style == UITableViewStylePlain ? 22 : 0;
+}
 - (void)_positions {
     CGFloat y = _tableHeaderView ? _tableHeaderView.bounds.size.height : 0;
     for (NSInteger s = 0; s < _nsecs; s++) {
+        y += [self _isim_headerPadding:s];
         _secs[s].top = y;
         y += _secs[s].headerH;
         for (NSInteger r = 0; r < _secs[s].rows; r++) y += _secs[s].heights[r];

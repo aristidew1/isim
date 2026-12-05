@@ -133,11 +133,15 @@ static int physics_offset;
 }
 - (void)setContentSize:(CGSize)s { if (CGSizeEqualToSize(s, _contentSize)) return; _contentSize = s; [self _clampIfIdle]; isim_ui_set_needs_display(); }
 - (void)setContentInset:(UIEdgeInsets)i { _contentInset = i; [self setNeedsLayout]; }
-- (UIEdgeInsets)adjustedContentInset {
-    UIEdgeInsets a = _contentInset;
-    BOOL adjust = _contentInsetAdjustmentBehavior == UIScrollViewContentInsetAdjustmentAlways ||
+/* the content insets take in the safe area (contentInsetAdjustmentBehavior) */
+- (BOOL)_isim_adjustsContentInsetForSafeArea {
+    return _contentInsetAdjustmentBehavior == UIScrollViewContentInsetAdjustmentAlways ||
         _contentInsetAdjustmentBehavior == UIScrollViewContentInsetAdjustmentAutomatic ||
         (_contentInsetAdjustmentBehavior == UIScrollViewContentInsetAdjustmentScrollableAxes && _contentSize.height > self.bounds.size.height);
+}
+- (UIEdgeInsets)adjustedContentInset {
+    UIEdgeInsets a = _contentInset;
+    BOOL adjust = [self _isim_adjustsContentInsetForSafeArea];
     if (adjust) {
         UIEdgeInsets s = self.safeAreaInsets;
         a.top += s.top; a.bottom += s.bottom; a.left += s.left; a.right += s.right;
