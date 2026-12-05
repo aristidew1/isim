@@ -168,7 +168,8 @@ static id col_value(sqlite3_stmt *st, int i, NSAttributeDescription *a) {
     case NSInteger32AttributeType: return @((int)sqlite3_column_int64(st, i));
     case NSInteger64AttributeType: return @((long long)sqlite3_column_int64(st, i));
     case NSBooleanAttributeType: return @(sqlite3_column_int64(st, i) != 0);
-    case NSDoubleAttributeType: case NSDecimalAttributeType: return @(sqlite3_column_double(st, i));
+    case NSDoubleAttributeType: return @(sqlite3_column_double(st, i));
+    case NSDecimalAttributeType: return CDDecimalNumber(@(sqlite3_column_double(st, i)));
     case NSFloatAttributeType: return @((float)sqlite3_column_double(st, i));
     case NSStringAttributeType: return col_text(st, i);
     case NSDateAttributeType: return [[NSDate alloc] initWithTimeIntervalSinceReferenceDate:sqlite3_column_double(st, i)];

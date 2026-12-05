@@ -5,6 +5,8 @@
 
 #define CD_LOG(...) NSLog(@"CoreData: " __VA_ARGS__)
 NSError *CDError(NSInteger code, NSString *message, NSDictionary *extra);
+/* a Decimal attribute's value as Core Data hands it out: an NSDecimalNumber (from a number's shortest digits, or a string) */
+NSDecimalNumber *CDDecimalNumber(id value);
 
 /* ---------------- model ---------------- */
 NSString *CDAttributeTypeName(NSAttributeType t);

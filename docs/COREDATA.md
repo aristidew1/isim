@@ -50,7 +50,7 @@ For the current version, entities with `codeGenerationType="class"` get `<Class>
 (`@objc(<Class>) public class <Class>: <Parent or NSManagedObject>`) and `<Class>+CoreDataProperties.swift`
 (`fetchRequest()`, `@NSManaged` properties, to-many / ordered accessors) — the same declarations Xcode generates.
 `category` entities get only the properties file. Scalar attributes follow `usesScalarValueType`; Decimal attributes
-are `NSNumber?` because isim's Foundation has no `NSDecimalNumber`.
+are `NSDecimalNumber?`, as in Xcode (momc keeps a Decimal default's digits as a string).
 
 ## SQLite store layout (isim's own)
 
@@ -62,7 +62,8 @@ are `NSNumber?` because isim's Foundation has no `NSDecimalNumber`.
 | `Z_<ROOT>_<REL>(Z_SRC, Z_SRCENT, Z_DST, Z_DSTENT, Z_ORDER)` | ordered, inverse-less and many-to-many relationships |
 
 Values: integers/booleans INTEGER, Double/Float/Decimal/Date REAL (dates in seconds since 2001-01-01), String/URI
-TEXT, Binary BLOB, UUID 16-byte BLOB, Transformable the BLOB its value transformer produces.
+TEXT, Binary BLOB, UUID 16-byte BLOB, Transformable the BLOB its value transformer produces. A Decimal reads back as an
+`NSDecimalNumber` (the stored double through its shortest digits), its attribute's `attributeValueClassName`.
 
 Object IDs print as `x-coredata://<store UUID>/<Entity>/p<pk>` (temporary: `x-coredata:///<Entity>/t<UUID>`).
 

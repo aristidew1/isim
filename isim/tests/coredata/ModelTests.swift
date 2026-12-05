@@ -17,7 +17,7 @@ import Combine
     @NSManaged var blob: Data?
     @NSManaged var uuid: UUID?
     @NSManaged var link: URL?
-    @NSManaged var dec: NSNumber?
+    @NSManaged var dec: NSDecimalNumber?
     @NSManaged var info: NSDictionary?
     @NSManaged var nameLength: Int64
     var awoke = false
@@ -78,7 +78,7 @@ func programmaticModelTests() {
     let uuid = UUID()
     g.i16 = -12; g.i32 = 1_000_000; g.i64 = 9_000_000_000_000; g.dbl = 3.25; g.flt = 1.5; g.flag = false
     g.boxed = 42; g.name = "Widget ✓"; g.when = when; g.blob = Data([1, 2, 3]); g.uuid = uuid
-    g.link = URL(string: "https://example.com/a?b=c"); g.dec = 12.5; g.info = ["k": "v", "n": 3] as NSDictionary
+    g.link = URL(string: "https://example.com/a?b=c"); g.dec = NSDecimalNumber(string: "12.25"); g.info = ["k": "v", "n": 3] as NSDictionary
     g.i64 += 1
     check(g.i64 == 9_000_000_000_001 && g.dbl == 3.25 && g.flt == 1.5 && !g.flag, "@NSManaged scalar accessors (Int64, Double, Float, Bool)")
     do { try ctx.save() } catch { check(false, "save: \(error)") }
@@ -98,7 +98,16 @@ func programmaticModelTests() {
     check(r?.i16 == -12 && r?.i32 == 1_000_000 && r?.i64 == 9_000_000_000_001 && r?.dbl == 3.25 && r?.flt == 1.5 && r?.flag == false,
           "integers, Double, Float, Bool survive SQLite")
     check(r?.boxed == 42 && r?.name == "Widget ✓" && r?.when == when && r?.blob == Data([1, 2, 3]), "NSNumber, String, Date, Binary survive SQLite")
-    check(r?.uuid == uuid && r?.link == URL(string: "https://example.com/a?b=c") && r?.dec?.doubleValue == 12.5, "UUID, URI, Decimal survive SQLite")
+    check(r?.uuid == uuid && r?.link == URL(string: "https://example.com/a?b=c") && r?.dec?.description == "12.25", "UUID, URI, Decimal survive SQLite")
+    check((r?.value(forKey: "dec") as? NSObject)?.isKind(of: NSDecimalNumber.self) == true && r?.dec?.adding(NSDecimalNumber(string: "0.5")).description == "12.75"
+          && model.entitiesByName["Gadget"]?.attributesByName["dec"]?.attributeValueClassName == "NSDecimalNumber",
+          "a Decimal attribute reads back as an NSDecimalNumber (attributeValueClassName NSDecimalNumber, as on iOS)")
+    func gadgets(_ format: String, _ args: Any...) -> Int { let q = NSFetchRequest<Gadget>(entityName: "Gadget"); q.predicate = NSPredicate(format: format, argumentArray: args); return (try? ctx.count(for: q)) ?? -1 }
+    check(gadgets("dec > %@", NSDecimalNumber(string: "12.2")) == 1 && gadgets("dec > %@", NSDecimalNumber(string: "12.3")) == 0
+          && gadgets("dec == %@", NSDecimalNumber(string: "12.25")) == 1 && gadgets("dec < %@", NSDecimalNumber(string: "12.5")) == 1,
+          "SQL: comparisons of a Decimal attribute with NSDecimalNumber constants")
+    let variadic = NSFetchRequest<Gadget>(entityName: "Gadget"); variadic.predicate = NSPredicate(format: "dec > %@", NSDecimalNumber(string: "12.2"))
+    check((try? ctx.count(for: variadic)) == 1, "NSPredicate(format: \"dec > %@\", NSDecimalNumber(string: \"12.2\")) keeps the decimal (\(variadic.predicate!.predicateFormat))")
     check(r?.info?["k"] as? String == "v" && r?.info?["n"] as? Int == 3, "Transformable (NSSecureUnarchiveFromData) survives SQLite")
     if let oid = psc.managedObjectID(forURIRepresentation: uri) {
         check((try? ctx.existingObject(with: oid)) === r, "managedObjectID(forURIRepresentation:) + existingObject(with:)")
@@ -193,6 +202,11 @@ func compiledModelTests() {
     let pages = book.attributesByName["pages"]!
     check(pages.attributeType == .integer32AttributeType && (pages.defaultValue as? NSNumber)?.intValue == 0 && book.attributesByName["tags"]?.attributeType == .transformableAttributeType,
           "attribute types and defaults from the .xcdatamodel")
+    let price = book.attributesByName["price"]
+    let priceType: KeyPath<Book, NSDecimalNumber?> = \Book.price            // codegen types a Decimal attribute NSDecimalNumber?, as Xcode does
+    check(price?.attributeType == .decimalAttributeType && price?.attributeValueClassName == "NSDecimalNumber"
+          && (price?.defaultValue as? NSObject)?.isKind(of: NSDecimalNumber.self) == true && (price?.defaultValue as? NSDecimalNumber)?.description == "0.1"
+          && priceType == \Book.price, "Decimal attribute: NSDecimalNumber class name and default (\(price?.defaultValue ?? "nil"))")
     check(m.fetchRequestTemplate(forName: "LongBooks")?.predicate?.predicateFormat == "pages > 300", "fetch request template")
     check(m.entitiesByName["Publisher"]?.propertiesByName["authorsA"] is NSFetchedPropertyDescription, "fetched property")
     check(NSClassFromString("Author") == Author.self && (Author.fetchRequest() as NSFetchRequest<Author>).entityName == "Author", "codegen (class): @objc(Author) class + fetchRequest()")
