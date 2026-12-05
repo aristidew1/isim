@@ -554,7 +554,7 @@ extension MCBrowserViewControllerDelegate {
     public func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let c = tableView.dequeueReusableCell(withIdentifier: "peer", for: indexPath)
         let p = peers[indexPath.row]
-        let cfg = UIListContentConfiguration.valueCell()
+        var cfg = UIListContentConfiguration.valueCell()
         cfg.text = p.displayName
         switch states[p] {
         case .connecting?: cfg.secondaryText = "Connecting"

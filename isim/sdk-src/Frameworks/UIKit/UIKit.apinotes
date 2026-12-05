@@ -18,6 +18,10 @@ Classes:
   Properties:
   - Name: configuration
     SwiftName: __configuration
+- Name: UIContentUnavailableView
+  Properties:
+  - Name: configuration
+    SwiftName: __configuration
 - Name: UIView
   Methods:
   - Selector: 'drawViewHierarchyInRect:afterScreenUpdates:'
@@ -181,10 +185,6 @@ Classes:
   - Selector: footerConfiguration
     MethodKind: Class
     SwiftName: footer()
-- Name: UIListContentTextProperties
-  SwiftName: UIListContentConfiguration.TextProperties
-- Name: UIListContentImageProperties
-  SwiftName: UIListContentConfiguration.ImageProperties
 - Name: UIBackgroundConfiguration
   Methods:
   - Selector: listPlainCellConfiguration
@@ -206,6 +206,8 @@ Classes:
     SwiftName: 'register(_:forHeaderFooterViewReuseIdentifier:)'
 - Name: UIViewController
   Properties:
+  - Name: contentUnavailableConfiguration
+    SwiftName: __contentUnavailableConfiguration
   - Name: presentedViewController
     SwiftName: presentedViewController
   - Name: presentingViewController
@@ -502,7 +504,7 @@ Typedefs:
 - Name: UICollectionViewCompositionalLayoutSectionProvider
   SwiftName: UICollectionViewCompositionalLayoutSectionProvider
 - Name: UICollectionLayoutListSwipeActionsConfigurationProvider
-  SwiftName: UICollectionLayoutListConfiguration.SwipeActionsConfigurationProvider
+  SwiftName: __UICollectionLayoutListConfiguration.SwipeActionsConfigurationProvider
 - Name: UIContextualActionHandler
   SwiftName: UIContextualAction.Handler
 - Name: UIScrollViewDecelerationRate
@@ -551,11 +553,11 @@ Tags:
 - Name: UICollectionElementCategory
   SwiftName: UICollectionView.ElementCategory
 - Name: UICollectionLayoutListAppearance
-  SwiftName: UICollectionLayoutListConfiguration.Appearance
+  SwiftName: __UICollectionLayoutListConfiguration.Appearance
 - Name: UICollectionLayoutListHeaderMode
-  SwiftName: UICollectionLayoutListConfiguration.HeaderMode
+  SwiftName: __UICollectionLayoutListConfiguration.HeaderMode
 - Name: UICollectionLayoutListFooterMode
-  SwiftName: UICollectionLayoutListConfiguration.FooterMode
+  SwiftName: __UICollectionLayoutListConfiguration.FooterMode
 - Name: UICellAccessoryDisplayedState
   SwiftName: __UICellAccessory.DisplayedState
 - Name: UITableViewCellStyle

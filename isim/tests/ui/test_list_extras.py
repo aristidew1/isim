@@ -2,7 +2,8 @@
 Objective-C diffable data sources (animated changes, an outline section snapshot), header and footer rects, rows in a
 rect, cell state transitions, a flow layout subclass's attributes class, update items and appearing attributes, the
 standard reorder gesture (interactive movement), anchored badges, the insert / multiselect / pop-up menu accessories,
-separator and background configurations, attributed and transformed list content, list content view layout guides."""
+separator and background configurations, attributed and transformed list content, list content view layout guides, and
+the configurations' value semantics (structs, as on iOS)."""
 import pytest
 
 
@@ -26,6 +27,7 @@ def test_list_extras(launch, ios):
         more += " markers true class true"
     assert app.wait_log(r"^lx x872 more .*$").group(0) == more, \
         "UIShape(_:), the panel's component(_:_:) / group(_:) / FormattingDescriptor(string:) / TextAlignment(nsTextAlignment:) / ChangeValue.bold, includesTextListMarkers"
+    assert app.wait_log(r"^lx values .*$").group(0) == "lx values list changed,original lines 0,3 background 9,4 equal true",         "configurations are values: a copy changes alone (nested text properties too), a cell keeps its own copy, == by value"
     assert app.wait_log(r"^lx x872 accessories .*$").group(0) == "lx x872 accessories label,checkmark,badge,reorder defaults true", \
         "UICellAccessory options, AccessoryType.customView(view) and Placement.position(after:)"
     log = app.log

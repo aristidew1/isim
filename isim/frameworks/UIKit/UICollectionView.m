@@ -80,6 +80,8 @@ static CGFloat list_content(UIView *content, UIListContentConfiguration *cfg, NS
         dl.hidden = !detail.length;
         UIImageView *iv = views[@"i"]; if (!iv && img) { iv = [UIImageView new]; iv.contentMode = UIViewContentModeScaleAspectFit; views[@"i"] = iv; [content addSubview:iv]; }
         iv.image = img; iv.tintColor = cfg.imageProperties.tintColor || cfg.imageProperties.tintColorTransformer ? [cfg.imageProperties resolvedTintColorForTintColor:content.tintColor] : nil; iv.hidden = !img;
+        iv.preferredSymbolConfiguration = cfg.imageProperties.preferredSymbolConfiguration;
+        iv.accessibilityIgnoresInvertColors = cfg.imageProperties.accessibilityIgnoresInvertColors;
         if (img) { CGSize is = img.size; CGFloat k = img.isSymbolImage ? 22 / fmax(1, is.height) : fmin(1, 29 / fmax(1, fmax(is.width, is.height)));
                    iv.frame = CGRectMake(leading + (imgW - is.width * k) / 2, (H - is.height * k) / 2, is.width * k, is.height * k);
                    if (cfg.imageProperties.cornerRadius > 0) { iv.layer.cornerRadius = cfg.imageProperties.cornerRadius; iv.clipsToBounds = YES; } }
@@ -980,9 +982,12 @@ static char kCustomProvider;
 @implementation UICollectionLayoutListConfiguration
 - (instancetype)initWithAppearance:(UICollectionLayoutListAppearance)a { if ((self = [super init])) { _appearance = a; _showsSeparators = YES; } return self; }
 - (instancetype)init { return [self initWithAppearance:UICollectionLayoutListAppearancePlain]; }
+- (void)setHeaderTopPadding:(CGFloat)p { _headerTopPadding = p; __isim_hasHeaderTopPadding = YES; }
+- (void)_isim_resetHeaderTopPadding { _headerTopPadding = 0; __isim_hasHeaderTopPadding = NO; }
 - (id)copyWithZone:(NSZone *)z {
     UICollectionLayoutListConfiguration *c = [[[self class] alloc] initWithAppearance:_appearance];
-    c.showsSeparators = _showsSeparators; c.backgroundColor = _backgroundColor; c.headerMode = _headerMode; c.footerMode = _footerMode; c.headerTopPadding = _headerTopPadding;
+    c.showsSeparators = _showsSeparators; c.backgroundColor = _backgroundColor; c.headerMode = _headerMode; c.footerMode = _footerMode;
+    if (__isim_hasHeaderTopPadding) c.headerTopPadding = _headerTopPadding;
     c.leadingSwipeActionsConfigurationProvider = _leadingSwipeActionsConfigurationProvider; c.trailingSwipeActionsConfigurationProvider = _trailingSwipeActionsConfigurationProvider;
     isim_ui_copy_extras(self, c);
     return c;

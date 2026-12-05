@@ -135,17 +135,18 @@ final class _IsimContentConfigurationBox: NSObject, @preconcurrency __UIContentC
 }
 func _isimBox(_ c: UIContentConfiguration?) -> __UIContentConfiguration? {
     guard let c else { return nil }
-    if let o = c as? __UIContentConfiguration { return o }           // ObjC configurations (UIListContentConfiguration)
+    if let l = c as? UIListContentConfiguration { return l._bridgeToObjectiveC() }     // UIKit's own: their ObjC objects
+    if #available(iOS 17.0, *), let u = c as? UIContentUnavailableConfiguration { return u._bridgeToObjectiveC() }
+    if let o = c as? __UIContentConfiguration { return o }
     return _IsimContentConfigurationBox(c)
 }
 func _isimUnbox(_ o: __UIContentConfiguration?) -> UIContentConfiguration? {
     if let b = o as? _IsimContentConfigurationBox { return b.value }
+    if let l = o as? __UIListContentConfiguration { return UIListContentConfiguration(_object: l.copy() as! __UIListContentConfiguration) }
+    if #available(iOS 17.0, *), let u = o as? __UIContentUnavailableConfiguration {
+        return UIContentUnavailableConfiguration(_object: u.copy() as! __UIContentUnavailableConfiguration)
+    }
     return o as? UIContentConfiguration
-}
-
-extension UIListContentConfiguration: UIContentConfiguration {
-    public func makeContentView() -> UIView & UIContentView { UIListContentView(configuration: self) }
-    public func updated(for state: UIConfigurationState) -> Self { self }
 }
 extension UIListContentView: UIContentView {
     public var configuration: UIContentConfiguration {

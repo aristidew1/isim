@@ -197,6 +197,8 @@ UIEdgeInsets isim_ui_flow_reference_insets(UIEdgeInsets in, UICollectionViewFlow
 void isim_ui_apply_ortho_properties(UIScrollView *band, NSCollectionLayoutSection *_Nullable sec);
 /* configuration extras (UIConfigurationExtras.m) */
 void isim_ui_copy_extras(id from, id to);
+/* whether two configurations' extras are equal (absent and empty are the same); used by their -isEqual: */
+BOOL isim_ui_extras_equal(id a, id b);
 static inline NSTextAlignment isim_ui_list_alignment(UIListContentTextAlignment a) {
     return a == UIListContentTextAlignmentCenter ? NSTextAlignmentCenter : a == UIListContentTextAlignmentJustified ? NSTextAlignmentJustified : NSTextAlignmentNatural;
 }

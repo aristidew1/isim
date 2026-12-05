@@ -22,6 +22,13 @@ void isim_ui_copy_extras(id from, id to) {
     [d enumerateKeysAndObjectsUsingBlock:^(id k, id v, BOOL *stop) { c[k] = [v conformsToProtocol:@protocol(NSCopying)] && ![v isKindOfClass:[UIView class]] ? [v copy] : v; }];
     objc_setAssociatedObject(to, &kExtras, c, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
+BOOL isim_ui_extras_equal(id a, id b) {
+    NSDictionary *x = objc_getAssociatedObject(a, &kExtras), *y = objc_getAssociatedObject(b, &kExtras);
+    if (!x.count && !y.count) return YES;
+    if (x.count != y.count) return NO;
+    for (id k in x) { id v = x[k], w = y[k]; if (v != w && ![v isEqual:w]) return NO; }
+    return YES;
+}
 static UIColor *transformed(UIColor *c, UIConfigurationColorTransformer t) { return c && t ? t(c) : c; }
 
 /* ================= list content ================= */
@@ -59,6 +66,10 @@ const CGFloat UIListContentImageStandardDimension = -CGFLOAT_MAX;
 - (UIConfigurationColorTransformer)tintColorTransformer { return ex(self, @"tintTransformer"); }
 - (void)setTintColorTransformer:(UIConfigurationColorTransformer)t { set_ex(self, @"tintTransformer", [t copy]); }
 - (UIColor *)resolvedTintColorForTintColor:(UIColor *)tint { return transformed(self.tintColor ?: tint, self.tintColorTransformer) ?: tint; }
+- (UIImageSymbolConfiguration *)preferredSymbolConfiguration { return ex(self, @"symbolConfiguration"); }
+- (void)setPreferredSymbolConfiguration:(UIImageSymbolConfiguration *)c { set_ex(self, @"symbolConfiguration", [c copy]); }
+- (BOOL)accessibilityIgnoresInvertColors { return [ex(self, @"ignoresInvert") boolValue]; }
+- (void)setAccessibilityIgnoresInvertColors:(BOOL)b { set_ex(self, @"ignoresInvert", @(b)); }
 - (UIColor *)strokeColor { return ex(self, @"strokeColor"); }
 - (void)setStrokeColor:(UIColor *)c { set_ex(self, @"strokeColor", c); }
 - (CGFloat)strokeWidth { return [ex(self, @"strokeWidth") doubleValue]; }
@@ -159,7 +170,8 @@ static char kTextGuide, kSecondaryGuide, kImageGuide;
     return self;
 }
 - (BOOL)isEqual:(id)o { if (![o isKindOfClass:[UIShadowProperties class]]) return NO; UIShadowProperties *s = o;
-    return [s.color isEqual:_color] && s.opacity == _opacity && s.radius == _radius && CGSizeEqualToSize(s.offset, _offset); }
+    return [s.color isEqual:_color] && s.opacity == _opacity && s.radius == _radius && CGSizeEqualToSize(s.offset, _offset)
+        && (s.path == _path || [s.path isEqual:_path]); }
 - (NSUInteger)hash { return (NSUInteger)(_opacity * 1000) ^ (NSUInteger)_radius; }
 @end
 
@@ -262,6 +274,17 @@ const NSDirectionalEdgeInsets UIListSeparatorAutomaticInsets = { -CGFLOAT_MAX, -
     c.topSeparatorInsets = _topSeparatorInsets; c.bottomSeparatorInsets = _bottomSeparatorInsets; c.color = _color; c.multipleSelectionColor = _multipleSelectionColor; c.visualEffect = _visualEffect;
     return c;
 }
+- (BOOL)isEqual:(id)o {
+    if (o == self) return YES;
+    if (![o isKindOfClass:[UIListSeparatorConfiguration class]]) return NO;
+    UIListSeparatorConfiguration *c = o;
+    return c.topSeparatorVisibility == _topSeparatorVisibility && c.bottomSeparatorVisibility == _bottomSeparatorVisibility
+        && NSDirectionalEdgeInsetsEqualToDirectionalEdgeInsets(c.topSeparatorInsets, _topSeparatorInsets)
+        && NSDirectionalEdgeInsetsEqualToDirectionalEdgeInsets(c.bottomSeparatorInsets, _bottomSeparatorInsets)
+        && (c.color == _color || [c.color isEqual:_color]) && (c.multipleSelectionColor == _multipleSelectionColor || [c.multipleSelectionColor isEqual:_multipleSelectionColor])
+        && (c.visualEffect == _visualEffect || [c.visualEffect isEqual:_visualEffect]);
+}
+- (NSUInteger)hash { return (NSUInteger)_topSeparatorVisibility ^ (NSUInteger)_bottomSeparatorVisibility << 2 ^ [_color hash] << 4; }
 - (void)encodeWithCoder:(NSCoder *)c { [c encodeInteger:_topSeparatorVisibility forKey:@"top"]; [c encodeInteger:_bottomSeparatorVisibility forKey:@"bottom"]; [c encodeObject:_color forKey:@"color"]; }
 - (instancetype)initWithCoder:(NSCoder *)c {
     if ((self = [self initWithListAppearance:UICollectionLayoutListAppearancePlain])) { _topSeparatorVisibility = [c decodeIntegerForKey:@"top"]; _bottomSeparatorVisibility = [c decodeIntegerForKey:@"bottom"];
@@ -270,10 +293,9 @@ const NSDirectionalEdgeInsets UIListSeparatorAutomaticInsets = { -CGFLOAT_MAX, -
 }
 @end
 @implementation UICollectionLayoutListConfiguration (UICollectionLayoutListConfigurationExtras)
+/* the default until one is set (reading it does not set it: an unset one leaves the row separators automatic) */
 - (UIListSeparatorConfiguration *)separatorConfiguration {
-    UIListSeparatorConfiguration *s = ex(self, @"separators");
-    if (!s) { s = [[UIListSeparatorConfiguration alloc] initWithListAppearance:self.appearance]; set_ex(self, @"separators", s); }
-    return s;
+    return ex(self, @"separators") ?: [[UIListSeparatorConfiguration alloc] initWithListAppearance:self.appearance];
 }
 - (void)setSeparatorConfiguration:(UIListSeparatorConfiguration *)s { set_ex(self, @"separators", [s copy]); }
 - (UICollectionLayoutListItemSeparatorHandler)itemSeparatorHandler { return ex(self, @"itemSeparators"); }
@@ -349,12 +371,8 @@ CGFloat isim_ui_separator_guide_x(UICollectionViewListCell *cell) {
 @implementation UIContentUnavailableConfiguration (UIContentUnavailableConfigurationExtras)
 - (UIContentUnavailableAlignment)alignment { return [ex(self, @"alignment") integerValue]; }
 - (void)setAlignment:(UIContentUnavailableAlignment)a { set_ex(self, @"alignment", @(a)); }
-/* the background itself (configurations are classes in isim: `config.background.backgroundColor = …` changes it) */
-- (UIBackgroundConfiguration *)background {
-    UIBackgroundConfiguration *b = ex(self, @"background");
-    if (!b) { b = [UIBackgroundConfiguration clearConfiguration]; set_ex(self, @"background", b); }
-    return b;
-}
+/* the background (clear until one is set; Swift's `config.background.backgroundColor = …` sets it back, a value) */
+- (UIBackgroundConfiguration *)background { return ex(self, @"background") ?: [UIBackgroundConfiguration clearConfiguration]; }
 - (void)setBackground:(UIBackgroundConfiguration *)b { set_ex(self, @"background", [b copy] ?: [UIBackgroundConfiguration clearConfiguration]); }
 - (NSAttributedString *)attributedText { return ex(self, @"attributedText"); }
 - (void)setAttributedText:(NSAttributedString *)a { set_ex(self, @"attributedText", [a copy]); }

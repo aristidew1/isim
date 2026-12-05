@@ -23,6 +23,10 @@ NSNotificationName const UITableViewSelectionDidChangeNotification = @"UITableVi
 @end
 
 /* ================= content configurations ================= */
+/* Equality is by value (the Swift structs' == and hash, NSArray's containsObject:...): every property, the extras
+   (UIConfigurationExtras.m) included */
+static BOOL same(id a, id b) { return a == b || [a isEqual:b]; }
+static NSUInteger hash_of(id o) { return [o hash]; }
 @implementation UIListContentTextProperties
 - (void)setAlignment:(UIListContentTextAlignment)a {
     /* NSTextAlignment's natural / justified from older binaries; anything else that is not one of the three: natural */
@@ -30,9 +34,24 @@ NSNotificationName const UITableViewSelectionDidChangeNotification = @"UITableVi
         : (a >= UIListContentTextAlignmentNatural && a <= UIListContentTextAlignmentJustified) ? a : UIListContentTextAlignmentNatural;
 }
 - (id)copyWithZone:(NSZone *)z { UIListContentTextProperties *c = [[self class] new]; c.font = _font; c.color = _color; c.alignment = _alignment; c.numberOfLines = _numberOfLines; isim_ui_copy_extras(self, c); return c; }
+- (BOOL)isEqual:(id)o {
+    if (o == self) return YES;
+    if (![o isKindOfClass:[UIListContentTextProperties class]]) return NO;
+    UIListContentTextProperties *p = o;
+    return same(p.font, _font) && same(p.color, _color) && p.alignment == _alignment && p.numberOfLines == _numberOfLines && isim_ui_extras_equal(self, p);
+}
+- (NSUInteger)hash { return hash_of(_font) ^ (NSUInteger)_alignment << 3 ^ (NSUInteger)_numberOfLines << 5; }
 @end
 @implementation UIListContentImageProperties
 - (id)copyWithZone:(NSZone *)z { UIListContentImageProperties *c = [[self class] new]; c.tintColor = _tintColor; c.reservedLayoutSize = _reservedLayoutSize; c.maximumSize = _maximumSize; c.cornerRadius = _cornerRadius; isim_ui_copy_extras(self, c); return c; }
+- (BOOL)isEqual:(id)o {
+    if (o == self) return YES;
+    if (![o isKindOfClass:[UIListContentImageProperties class]]) return NO;
+    UIListContentImageProperties *p = o;
+    return same(p.tintColor, _tintColor) && CGSizeEqualToSize(p.reservedLayoutSize, _reservedLayoutSize) && CGSizeEqualToSize(p.maximumSize, _maximumSize)
+        && p.cornerRadius == _cornerRadius && isim_ui_extras_equal(self, p);
+}
+- (NSUInteger)hash { return (NSUInteger)(_cornerRadius * 8) ^ (NSUInteger)_maximumSize.width << 4 ^ (NSUInteger)_reservedLayoutSize.width << 12; }
 @end
 @interface UIListContentConfiguration ()
 @property (nonatomic) int _isim_kind;     /* 0 cell, 1 subtitle, 2 value, 3 header, 4 footer */
@@ -68,6 +87,21 @@ NSNotificationName const UITableViewSelectionDidChangeNotification = @"UITableVi
 - (UIListContentTextProperties *)textProperties { return _tp; }
 - (UIListContentTextProperties *)secondaryTextProperties { return _sp; }
 - (UIListContentImageProperties *)imageProperties { return _ip; }
+- (void)_isim_setTextProperties:(UIListContentTextProperties *)p { if (p) _tp = [p copy]; }
+- (void)_isim_setSecondaryTextProperties:(UIListContentTextProperties *)p { if (p) _sp = [p copy]; }
+- (void)_isim_setImageProperties:(UIListContentImageProperties *)p { if (p) _ip = [p copy]; }
+- (BOOL)isEqual:(id)o {
+    if (o == self) return YES;
+    if (![o isKindOfClass:[UIListContentConfiguration class]]) return NO;
+    UIListContentConfiguration *c = o;
+    return c._isim_kind == self._isim_kind && same(c.text, self.text) && same(c.secondaryText, self.secondaryText) && same(c.image, self.image)
+        && same(c->_tp, _tp) && same(c->_sp, _sp) && same(c->_ip, _ip)
+        && c.prefersSideBySideTextAndSecondaryText == self.prefersSideBySideTextAndSecondaryText
+        && c.textToSecondaryTextVerticalPadding == self.textToSecondaryTextVerticalPadding
+        && NSDirectionalEdgeInsetsEqualToDirectionalEdgeInsets(c.directionalLayoutMargins, self.directionalLayoutMargins)
+        && isim_ui_extras_equal(self, c);
+}
+- (NSUInteger)hash { return hash_of(self.text) ^ hash_of(self.secondaryText) << 1 ^ (NSUInteger)self._isim_kind << 7 ^ hash_of(_tp) << 9; }
 - (id)copyWithZone:(NSZone *)z {
     UIListContentConfiguration *c = [[self class] new];
     c->_tp = [_tp copy]; c->_sp = [_sp copy]; c->_ip = [_ip copy]; c._isim_kind = self._isim_kind;
@@ -83,6 +117,13 @@ NSNotificationName const UITableViewSelectionDidChangeNotification = @"UITableVi
 + (instancetype)listGroupedCellConfiguration { UIBackgroundConfiguration *b = [self new]; b.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor; return b; }
 + (instancetype)clearConfiguration { UIBackgroundConfiguration *b = [self new]; b.backgroundColor = UIColor.clearColor; return b; }
 - (id)copyWithZone:(NSZone *)z { UIBackgroundConfiguration *b = [[self class] new]; b.backgroundColor = _backgroundColor; b.cornerRadius = _cornerRadius; isim_ui_copy_extras(self, b); return b; }
+- (BOOL)isEqual:(id)o {
+    if (o == self) return YES;
+    if (![o isKindOfClass:[UIBackgroundConfiguration class]]) return NO;
+    UIBackgroundConfiguration *b = o;
+    return same(b.backgroundColor, _backgroundColor) && b.cornerRadius == _cornerRadius && isim_ui_extras_equal(self, b);
+}
+- (NSUInteger)hash { return hash_of(_backgroundColor) ^ (NSUInteger)(_cornerRadius * 8) << 3; }
 @end
 
 /* ================= swipe actions ================= */

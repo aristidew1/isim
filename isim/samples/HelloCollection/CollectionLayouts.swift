@@ -14,7 +14,7 @@ final class LayoutsMenuViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { demos.count }
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let c = tableView.dequeueReusableCell(withIdentifier: "c", for: indexPath)
-        let content = c.defaultContentConfiguration(); content.text = demos[indexPath.row].0
+        var content = c.defaultContentConfiguration(); content.text = demos[indexPath.row].0
         c.contentConfiguration = content
         c.accessibilityIdentifier = "demo-\(demos[indexPath.row].0.lowercased())"
         return c
@@ -72,7 +72,7 @@ final class OutlineViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Outline"
-        let config = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
+        var config = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
         config.trailingSwipeActionsConfigurationProvider = { [unowned self] ip in
             guard case .fruit(let name)? = dataSource.itemIdentifier(for: ip) else { return nil }
             let delete = UIContextualAction(style: .destructive, title: "Delete") { [unowned self] _, _, done in
@@ -96,12 +96,12 @@ final class OutlineViewController: UIViewController {
         let rowCell = UICollectionView.CellRegistration<UICollectionViewListCell, Row> { cell, _, row in
             switch row {
             case .group(let name):
-                let c = cell.defaultContentConfiguration(); c.text = name; c.textProperties.font = .boldSystemFont(ofSize: 17)
+                var c = cell.defaultContentConfiguration(); c.text = name; c.textProperties.font = .boldSystemFont(ofSize: 17)
                 cell.contentConfiguration = c
                 cell.accessories = [.outlineDisclosure()]
                 cell.accessibilityIdentifier = "group-\(name)"
             case .fruit(let name):
-                let c = cell.defaultContentConfiguration(); c.text = name
+                var c = cell.defaultContentConfiguration(); c.text = name
                 cell.contentConfiguration = c
                 cell.accessories = [.reorder()]
                 cell.accessibilityIdentifier = "fruit-\(name)"

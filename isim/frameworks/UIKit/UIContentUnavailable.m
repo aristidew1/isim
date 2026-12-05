@@ -8,15 +8,38 @@
 #import <UIKit/UISearchBar.h>
 #import <UIKit/UIConfigurationExtras.h>
 
+/* equality is by value (the Swift structs' == and hash): every property, the extras (UIConfigurationExtras.m) included */
+static BOOL same(id a, id b) { return a == b || [a isEqual:b]; }
 @implementation UIContentUnavailableImageProperties
 - (id)copyWithZone:(NSZone *)z { UIContentUnavailableImageProperties *c = [[self class] new]; c.tintColor = _tintColor; c.cornerRadius = _cornerRadius; c.maximumSize = _maximumSize; isim_ui_copy_extras(self, c); return c; }
+- (BOOL)isEqual:(id)o {
+    if (o == self) return YES;
+    if (![o isKindOfClass:[UIContentUnavailableImageProperties class]]) return NO;
+    UIContentUnavailableImageProperties *p = o;
+    return same(p.tintColor, _tintColor) && p.cornerRadius == _cornerRadius && CGSizeEqualToSize(p.maximumSize, _maximumSize) && isim_ui_extras_equal(self, p);
+}
+- (NSUInteger)hash { return (NSUInteger)(_cornerRadius * 8) ^ (NSUInteger)_maximumSize.width << 4; }
 @end
 @implementation UIContentUnavailableTextProperties
 - (id)copyWithZone:(NSZone *)z { UIContentUnavailableTextProperties *c = [[self class] new]; c.font = _font; c.color = _color; c.alignment = _alignment; c.numberOfLines = _numberOfLines; isim_ui_copy_extras(self, c); return c; }
+- (BOOL)isEqual:(id)o {
+    if (o == self) return YES;
+    if (![o isKindOfClass:[UIContentUnavailableTextProperties class]]) return NO;
+    UIContentUnavailableTextProperties *p = o;
+    return same(p.font, _font) && same(p.color, _color) && p.alignment == _alignment && p.numberOfLines == _numberOfLines && isim_ui_extras_equal(self, p);
+}
+- (NSUInteger)hash { return [_font hash] ^ (NSUInteger)_numberOfLines << 5; }
 @end
 @implementation UIContentUnavailableButtonProperties
 - (instancetype)init { if ((self = [super init])) _enabled = YES; return self; }
 - (id)copyWithZone:(NSZone *)z { UIContentUnavailableButtonProperties *c = [[self class] new]; c.primaryAction = _primaryAction; c.menu = _menu; c.enabled = _enabled; isim_ui_copy_extras(self, c); return c; }
+- (BOOL)isEqual:(id)o {
+    if (o == self) return YES;
+    if (![o isKindOfClass:[UIContentUnavailableButtonProperties class]]) return NO;
+    UIContentUnavailableButtonProperties *p = o;
+    return same(p.primaryAction, _primaryAction) && same(p.menu, _menu) && p.enabled == _enabled && isim_ui_extras_equal(self, p);
+}
+- (NSUInteger)hash { return [_primaryAction hash] ^ (NSUInteger)_enabled; }
 @end
 
 @interface UIContentUnavailableConfiguration ()
@@ -66,6 +89,25 @@
     return c;
 }
 - (UIView *)makeContentView { return [[UIContentUnavailableView alloc] initWithConfiguration:self]; }
+- (void)_isim_setImageProperties:(UIContentUnavailableImageProperties *)p { if (p) _imageProperties = [p copy]; }
+- (void)_isim_setTextProperties:(UIContentUnavailableTextProperties *)p { if (p) _textProperties = [p copy]; }
+- (void)_isim_setSecondaryTextProperties:(UIContentUnavailableTextProperties *)p { if (p) _secondaryTextProperties = [p copy]; }
+- (void)_isim_setButtonProperties:(UIContentUnavailableButtonProperties *)p { if (p) _buttonProperties = [p copy]; }
+- (void)_isim_setSecondaryButtonProperties:(UIContentUnavailableButtonProperties *)p { if (p) _secondaryButtonProperties = [p copy]; }
+- (BOOL)isEqual:(id)o {
+    if (o == self) return YES;
+    if (![o isKindOfClass:[UIContentUnavailableConfiguration class]]) return NO;
+    UIContentUnavailableConfiguration *c = o;
+    return c._isim_loading == __isim_loading && same(c.image, _image) && same(c.text, _text) && same(c.secondaryText, _secondaryText)
+        && same(c.button, _button) && same(c.secondaryButton, _secondaryButton)
+        && same(c.imageProperties, _imageProperties) && same(c.textProperties, _textProperties) && same(c.secondaryTextProperties, _secondaryTextProperties)
+        && same(c.buttonProperties, _buttonProperties) && same(c.secondaryButtonProperties, _secondaryButtonProperties)
+        && NSDirectionalEdgeInsetsEqualToDirectionalEdgeInsets(c.directionalLayoutMargins, _directionalLayoutMargins) && same(c.backgroundColor, _backgroundColor)
+        && c.imageToTextPadding == _imageToTextPadding && c.textToSecondaryTextPadding == _textToSecondaryTextPadding
+        && c.textToButtonPadding == _textToButtonPadding && c.buttonToSecondaryButtonPadding == _buttonToSecondaryButtonPadding
+        && isim_ui_extras_equal(self, c);
+}
+- (NSUInteger)hash { return [_text hash] ^ [_secondaryText hash] << 1 ^ (NSUInteger)__isim_loading << 3; }
 @end
 
 @implementation UIContentUnavailableView {
@@ -155,8 +197,36 @@
 }
 @end
 
-@implementation UIContentUnavailableConfigurationState
-- (id)copyWithZone:(NSZone *)z { UIContentUnavailableConfigurationState *s = [[self class] new]; s.searchText = _searchText; return s; }
+/* Apple's UIConfigurationState: traits, the search text and the app's own states by key */
+@implementation UIContentUnavailableConfigurationState { NSMutableDictionary *_custom; }
++ (BOOL)supportsSecureCoding { return YES; }
+- (instancetype)initWithTraitCollection:(UITraitCollection *)traitCollection {
+    if ((self = [super init])) { _traitCollection = traitCollection ?: UITraitCollection.currentTraitCollection; _custom = [NSMutableDictionary dictionary]; }
+    return self;
+}
+- (instancetype)init { return [self initWithTraitCollection:UITraitCollection.currentTraitCollection]; }
+- (instancetype)initWithCoder:(NSCoder *)coder {
+    if ((self = [self initWithTraitCollection:UITraitCollection.currentTraitCollection])) _searchText = [coder decodeObjectOfClass:[NSString class] forKey:@"searchText"];
+    return self;
+}
+- (void)encodeWithCoder:(NSCoder *)coder { [coder encodeObject:_searchText forKey:@"searchText"]; }
+- (id)copyWithZone:(NSZone *)z {
+    UIContentUnavailableConfigurationState *s = [[[self class] allocWithZone:z] initWithTraitCollection:_traitCollection];
+    s.searchText = _searchText; s->_custom = [_custom mutableCopy];
+    return s;
+}
+- (id)customStateForKey:(UIConfigurationStateCustomKey)key { return _custom[key]; }
+- (void)setCustomState:(id)state forKey:(UIConfigurationStateCustomKey)key { if (state) _custom[key] = state; else [_custom removeObjectForKey:key]; }
+- (id)objectForKeyedSubscript:(UIConfigurationStateCustomKey)key { return _custom[key]; }
+- (void)setObject:(id)obj forKeyedSubscript:(UIConfigurationStateCustomKey)key { [self setCustomState:obj forKey:key]; }
+- (NSDictionary *)_isim_custom { return [_custom copy]; }
+- (void)_isim_setCustom:(NSDictionary *)custom { _custom = [custom mutableCopy] ?: [NSMutableDictionary dictionary]; }
+- (BOOL)isEqual:(id)o {
+    if (![o isKindOfClass:[UIContentUnavailableConfigurationState class]]) return NO;
+    UIContentUnavailableConfigurationState *s = o;
+    return same(s.traitCollection, _traitCollection) && same(s.searchText, _searchText) && [s._isim_custom isEqualToDictionary:_custom];
+}
+- (NSUInteger)hash { return [_searchText hash] ^ _custom.count; }
 @end
 
 static char kUnavailableConfig, kUnavailableView, kUnavailablePending;
@@ -180,7 +250,7 @@ static char kUnavailableConfig, kUnavailableView, kUnavailablePending;
     NSLog(@"isim: content unavailable: %@", ((UIContentUnavailableConfiguration *)c).text ?: @"");
 }
 - (UIContentUnavailableConfigurationState *)contentUnavailableConfigurationState {
-    UIContentUnavailableConfigurationState *s = [UIContentUnavailableConfigurationState new];
+    UIContentUnavailableConfigurationState *s = [[UIContentUnavailableConfigurationState alloc] initWithTraitCollection:self.traitCollection];
     UISearchController *sc = self.navigationItem.searchController;
     if (sc.isActive) s.searchText = sc.searchBar.text;
     return s;

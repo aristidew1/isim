@@ -1401,44 +1401,7 @@ extension UICalendarView.Decoration {
 }
 
 
-// MARK: - Configuration colour transformers and states (Apple's Swift spellings)
-extension UIListContentConfiguration.TextProperties {
-    // ObjC enums cannot be imported two levels deep (NS_SWIFT_NAME(A.B.C)): Apple's nested names as typealiases
-    public typealias TextAlignment = UIListContentTextAlignment
-    public typealias TextTransform = UIListContentTextTransform
-    public var colorTransformer: UIConfigurationColorTransformer? {
-        get { __colorTransformer.map { UIConfigurationColorTransformer($0) } }
-        set { __colorTransformer = newValue.map { t in { t($0) } } }
-    }
-}
-extension UIListContentConfiguration.ImageProperties {
-    /// the image's standard size (pass it as reservedLayoutSize or maximumSize)
-    public static var standardDimension: CGFloat { UIListContentImageStandardDimension }
-    public var tintColorTransformer: UIConfigurationColorTransformer? {
-        get { __tintColorTransformer.map { UIConfigurationColorTransformer($0) } }
-        set { __tintColorTransformer = newValue.map { t in { t($0) } } }
-    }
-    @available(iOS 18.0, *)
-    public var strokeColorTransformer: UIConfigurationColorTransformer? {
-        get { __strokeColorTransformer.map { UIConfigurationColorTransformer($0) } }
-        set { __strokeColorTransformer = newValue.map { t in { t($0) } } }
-    }
-}
-extension UIBackgroundConfiguration {
-    public var backgroundColorTransformer: UIConfigurationColorTransformer? {
-        get { __backgroundColorTransformer.map { UIConfigurationColorTransformer($0) } }
-        set { __backgroundColorTransformer = newValue.map { t in { t($0) } } }
-    }
-    public var strokeColorTransformer: UIConfigurationColorTransformer? {
-        get { __strokeColorTransformer.map { UIConfigurationColorTransformer($0) } }
-        set { __strokeColorTransformer = newValue.map { t in { t($0) } } }
-    }
-}
-extension UIContentUnavailableConfiguration {
-    public typealias ButtonProperties = UIContentUnavailableButtonProperties
-    public typealias TextProperties = UIContentUnavailableTextProperties
-    public typealias ImageProperties = UIContentUnavailableImageProperties
-}
+// MARK: - Configuration states (Apple's Swift spellings; the configuration values: UIKit+Configurations.swift)
 /// a key for an app's own values in a configuration state (`state[key]`)
 public struct UIConfigurationStateCustomKey: Hashable, RawRepresentable, Sendable {
     public let rawValue: String
@@ -1590,17 +1553,6 @@ extension UIButton.Configuration: _ObjectiveCBridgeable {
     }
     nonisolated public static func _unconditionallyBridgeFromObjectiveC(_ o: __UIButtonConfiguration?) -> UIButton.Configuration {
         MainActor.assumeIsolated { UIButton.Configuration(_o: (o ?? .plain()).copy() as! __UIButtonConfiguration) }
-    }
-}
-extension UIContentUnavailableConfiguration {
-    /// the primary button's configuration (a value, as on iOS; plain() until set)
-    public var button: UIButton.Configuration {
-        get { UIButton.Configuration(_o: (__button ?? .plain()).copy() as! __UIButtonConfiguration) }
-        set { __button = newValue._bridgeToObjectiveC() }
-    }
-    public var secondaryButton: UIButton.Configuration {
-        get { UIButton.Configuration(_o: (__secondaryButton ?? .plain()).copy() as! __UIButtonConfiguration) }
-        set { __secondaryButton = newValue._bridgeToObjectiveC() }
     }
 }
 

@@ -3,7 +3,8 @@
    content, layout guides of list content views, background configurations (insets, stroke, shadow, image, color
    transformers), shadow properties, separator configurations, more cell accessories (insert, multiselect, pop-up
    menu), list cell separator guides. UIConfigurationExtras.m (drawn in UITableView.m / UICollectionView.m).
-   Configurations are classes in isim (UIKit's Swift overlay values on iOS); categories keep the classes' sizes. */
+   Configurations are classes in Objective-C and values in Swift (UIKit+Configurations.swift, bridged with swift_bridge
+   as on iOS); categories keep the classes' sizes. */
 #import <UIKit/UITableView.h>
 #import <UIKit/UICollectionView.h>
 #import <UIKit/UIContentUnavailableConfiguration.h>
@@ -31,6 +32,9 @@ UIKIT_EXTERN const CGFloat UIListContentImageStandardDimension API_AVAILABLE(ios
 @interface UIListContentImageProperties (UIListContentImagePropertiesExtras)
 @property (nonatomic, copy, nullable) UIConfigurationColorTransformer tintColorTransformer NS_REFINED_FOR_SWIFT;
 - (UIColor *)resolvedTintColorForTintColor:(UIColor *)tintColor NS_SWIFT_NAME(resolvedTintColor(for:));
+/* the symbol configuration of a symbol image (applied to the image view) */
+@property (nullable, nonatomic, copy) UIImageSymbolConfiguration *preferredSymbolConfiguration;
+@property (nonatomic) BOOL accessibilityIgnoresInvertColors;
 /* a stroke around the image (iOS 18) */
 @property (nullable, nonatomic, strong) UIColor *strokeColor API_AVAILABLE(ios(18.0));
 @property (nonatomic) CGFloat strokeWidth API_AVAILABLE(ios(18.0));
@@ -64,8 +68,8 @@ UIKIT_EXTERN const CGFloat UIListContentImageStandardDimension API_AVAILABLE(ios
 @end
 
 /* ---- shadows ---- */
-/* a shadow drawn behind a background (iOS 18; Swift: a value on iOS) */
-NS_SWIFT_UI_ACTOR API_AVAILABLE(ios(18.0))
+/* a shadow drawn behind a background (iOS 18; Swift: the UIShadowProperties struct, bridged as on iOS) */
+API_AVAILABLE(ios(18.0)) NS_SWIFT_NAME(__UIShadowProperties) __attribute__((swift_bridge("UIShadowProperties")))
 @interface UIShadowProperties : NSObject <NSCopying, NSSecureCoding>
 @property (nonatomic, strong) UIColor *color;
 @property (nonatomic) CGFloat opacity;
@@ -104,10 +108,11 @@ NS_SWIFT_UI_ACTOR API_AVAILABLE(ios(18.0))
 
 /* ---- separators ---- */
 typedef NS_ENUM(NSInteger, UIListSeparatorVisibility) { UIListSeparatorVisibilityAutomatic, UIListSeparatorVisibilityVisible, UIListSeparatorVisibilityHidden }
-    NS_SWIFT_NAME(UIListSeparatorConfiguration.Visibility) API_AVAILABLE(ios(14.5));
+    NS_SWIFT_NAME(__UIListSeparatorConfiguration.Visibility) API_AVAILABLE(ios(14.5));
 /* the top / bottom separator of a list row: visibility, insets (automaticInsets: the row's), colours */
-UIKIT_EXTERN const NSDirectionalEdgeInsets UIListSeparatorAutomaticInsets NS_SWIFT_NAME(UIListSeparatorConfiguration.automaticInsets) API_AVAILABLE(ios(14.5));
-NS_SWIFT_UI_ACTOR API_AVAILABLE(ios(14.5))
+UIKIT_EXTERN const NSDirectionalEdgeInsets UIListSeparatorAutomaticInsets NS_SWIFT_NAME(__UIListSeparatorConfiguration.automaticInsets) API_AVAILABLE(ios(14.5));
+/* Swift: the UIListSeparatorConfiguration struct of the UIKit overlay, as on iOS (bridged with swift_bridge) */
+API_AVAILABLE(ios(14.5)) NS_SWIFT_NAME(__UIListSeparatorConfiguration) __attribute__((swift_bridge("UIListSeparatorConfiguration")))
 @interface UIListSeparatorConfiguration : NSObject <NSCopying, NSSecureCoding>
 - (instancetype)initWithListAppearance:(UICollectionLayoutListAppearance)listAppearance;
 - (instancetype)init NS_UNAVAILABLE;
@@ -121,9 +126,9 @@ NS_SWIFT_UI_ACTOR API_AVAILABLE(ios(14.5))
 @property (nullable, nonatomic, copy) UIVisualEffect *visualEffect;      /* isim: stored */
 @end
 typedef UIListSeparatorConfiguration *_Nonnull (^UICollectionLayoutListItemSeparatorHandler)(NSIndexPath *indexPath, UIListSeparatorConfiguration *sectionSeparatorConfiguration)
-    NS_SWIFT_NAME(UICollectionLayoutListConfiguration.ItemSeparatorHandler) API_AVAILABLE(ios(14.5));
+    NS_SWIFT_NAME(__UICollectionLayoutListConfiguration.ItemSeparatorHandler) API_AVAILABLE(ios(14.5));
 typedef NS_OPTIONS(NSUInteger, UICollectionLayoutListContentHuggingElements) { UICollectionLayoutListContentHuggingElementsNone = 0,
-    UICollectionLayoutListContentHuggingElementsSupplementaryHeader = 1 << 0 } NS_SWIFT_NAME(UICollectionLayoutListConfiguration.ContentHuggingElements) API_AVAILABLE(ios(26.0));
+    UICollectionLayoutListContentHuggingElementsSupplementaryHeader = 1 << 0 } NS_SWIFT_NAME(__UICollectionLayoutListConfiguration.ContentHuggingElements) API_AVAILABLE(ios(26.0));
 @interface UICollectionLayoutListConfiguration (UICollectionLayoutListConfigurationExtras)
 @property (nonatomic, copy) UIListSeparatorConfiguration *separatorConfiguration API_AVAILABLE(ios(14.5));
 @property (nonatomic, copy, nullable) UICollectionLayoutListItemSeparatorHandler itemSeparatorHandler API_AVAILABLE(ios(14.5));
@@ -155,7 +160,7 @@ NS_SWIFT_UI_ACTOR API_AVAILABLE(ios(14.0)) NS_SWIFT_NAME(__UICellAccessoryPopUpM
 
 /* ---- content unavailable ---- */
 typedef NS_ENUM(NSInteger, UIContentUnavailableAlignment) { UIContentUnavailableAlignmentCenter, UIContentUnavailableAlignmentNatural }
-    NS_SWIFT_NAME(UIContentUnavailableConfiguration.Alignment) API_AVAILABLE(ios(17.0));
+    NS_SWIFT_NAME(__UIContentUnavailableConfiguration.Alignment) API_AVAILABLE(ios(17.0));
 @interface UIContentUnavailableTextProperties (UIContentUnavailableTextPropertiesExtras)
 @property (nonatomic) NSLineBreakMode lineBreakMode;                /* by truncating the tail */
 @property (nonatomic) BOOL adjustsFontSizeToFitWidth;

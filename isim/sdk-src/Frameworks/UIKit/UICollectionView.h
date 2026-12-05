@@ -325,7 +325,8 @@ typedef NS_ENUM(NSInteger, UICollectionLayoutListAppearance) {
 typedef NS_ENUM(NSInteger, UICollectionLayoutListHeaderMode) { UICollectionLayoutListHeaderModeNone, UICollectionLayoutListHeaderModeSupplementary, UICollectionLayoutListHeaderModeFirstItemInSection };
 typedef NS_ENUM(NSInteger, UICollectionLayoutListFooterMode) { UICollectionLayoutListFooterModeNone, UICollectionLayoutListFooterModeSupplementary };
 typedef UISwipeActionsConfiguration * _Nullable (^UICollectionLayoutListSwipeActionsConfigurationProvider)(NSIndexPath *indexPath);
-NS_SWIFT_UI_ACTOR
+/* Swift: the UICollectionLayoutListConfiguration struct of the UIKit overlay, as on iOS (bridged with swift_bridge) */
+NS_SWIFT_NAME(__UICollectionLayoutListConfiguration) __attribute__((swift_bridge("UICollectionLayoutListConfiguration")))
 @interface UICollectionLayoutListConfiguration : NSObject <NSCopying>
 - (instancetype)initWithAppearance:(UICollectionLayoutListAppearance)appearance;
 @property (nonatomic, readonly) UICollectionLayoutListAppearance appearance;
@@ -336,6 +337,9 @@ NS_SWIFT_UI_ACTOR
 @property (nonatomic) CGFloat headerTopPadding;
 @property (nullable, nonatomic, copy) UICollectionLayoutListSwipeActionsConfigurationProvider leadingSwipeActionsConfigurationProvider;
 @property (nullable, nonatomic, copy) UICollectionLayoutListSwipeActionsConfigurationProvider trailingSwipeActionsConfigurationProvider;
+/* isim: whether headerTopPadding was set (Swift's optional: nil is the system's padding), and back to unset */
+@property (nonatomic, readonly) BOOL _isim_hasHeaderTopPadding;
+- (void)_isim_resetHeaderTopPadding;
 @end
 
 /* ---- the collection view ---- */
