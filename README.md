@@ -62,6 +62,7 @@ isim run build/HelloWorld.app
 | `isim build … -list` · `isim build … -showBuildSettings` (`-json`) · `isim project [App.xcodeproj]` | like `xcodebuild -list` / `-showBuildSettings`: targets, configurations, schemes / resolved build settings; the project as a tree (targets → build phases → files) |
 | `isim test -project App.xcodeproj -scheme S [-only-testing:Target/Class/test] [-resultBundlePath DIR]` | build and run the scheme's test targets like `xcodebuild test`: XCTest (hosted in the app or standalone), Swift Testing and XCUITest; exits 65 on failures. In a Swift package's folder (or `-package-path DIR`), `isim test -scheme <Package>` runs the package's `.testTarget`s with isim's iOS XCTest |
 | `isim cc …` · `isim swiftc …` · `isim metal-compile …` | compile files for the isim SDK (Metal Shading Language: for Metal on the CPU) |
+| `isim debug [lldb options] App.app [args…]` · `isim debug --attach PID` | debug the app with LLDB: breakpoints on source lines, stepping, backtraces, `frame variable`, `expr` / `po` ([docs/DEBUGGING.md](docs/DEBUGGING.md)); `isim run App.app --wait-for-debugger` makes the app wait for one |
 | `isim info App.app` | show Mach-O platform and dependencies |
 | `isim preview App.app [NAME\|INDEX\|--list] [-o FILE.png]` | render one of the app's `#Preview`s to a PNG (laid out by its traits) |
 | `isim push [BUNDLE_ID] payload.apns\|-` | send a remote notification to the running device, like `xcrun simctl push` (or drop a `.apns` file on it) |
@@ -105,6 +106,7 @@ and logs can be answered or configured with environment variables: see [docs/SYS
 ## Documentation
 
 - [Developing with AI agents](docs/AI-AGENTS.md): the build → run → look → fix loop for coding agents, answering prompts headless
+- [Debugging with LLDB](docs/DEBUGGING.md): `isim debug`, attaching, what works, how the loader lists its images for debuggers
 - [Scripting and automation](docs/SCRIPTING.md): script commands, `isim send` and the control FIFO, interactive shortcuts
 - [System prompts, simulated hardware and logs](docs/SYSTEM-PROMPTS.md): environment variables for permissions, biometrics, location, network, logs
 - [iOS versions](docs/IOS-VERSIONS.md): `--os 17|18|26|27`, device pairing, `#available`, what changes per version (Liquid Glass)

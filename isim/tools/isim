@@ -7,6 +7,12 @@
 #   isim reset                   erase the device: installed apps, app data and settings
 #   isim run <App.app> [args...]: install, boot and open the app (headless or ISIM_STANDALONE=1: the app alone)
 #     options: [--os 17|18|26|27] [--device iphonese|iphone13mini|iphone14|iphone15|iphone15plus|iphone15promax|iphone16pro|iphone16promax|iphone17|iphoneair|iphone17pro|iphone17promax|ipadmini|ipadair11|ipadpro11|ipadpro13] [--zoom N] [--dark] [--headless --script "..."]
+#              [--wait-for-debugger] (the app waits, before its code runs, until a debugger attaches: isim debug --attach)
+#   isim debug [lldb options] [run options] <App.app|binary> [args...]   run the app (alone, without the home screen)
+#                                under LLDB with isim's support: breakpoints on source lines, stepping, backtraces,
+#                                frame variable (docs/DEBUGGING.md); lldb options: -o CMD, -O CMD, -s FILE, -S FILE, -b
+#   isim debug --attach PID [lldb options]   attach LLDB to a running app (e.g. one started with --wait-for-debugger)
+#                                ISIM_LLDB=PATH: the lldb to run (default: the Swift toolchain's, else lldb on PATH)
 #   isim cc  <clang args...>     compile/link for the isim iOS-simulator SDK (x86_64) with LLVM's clang / lld (CLANG=PATH)
 #   isim swiftc [-embedded] <swiftc args...>  compile Swift for the simulator (needs Swift 6.2.4: isim toolchain install)
 #   isim metal-compile -o lib.dylib [-I dir] [-D NAME=VALUE] file.metal...  Metal Shading Language for Metal on the CPU
@@ -424,6 +430,41 @@ EOF
     *) echo "usage: isim desktop install|uninstall" >&2; exit 2 ;;
   esac
 }
+# isim debug: Swift's LLDB compiles expressions (expr, po) with its embedded Swift compiler, whose resource directory
+# it derives from liblldb's own location (<usr>/lib/swift) with no setting to change it. For an iOS-Simulator app it
+# must be isim's (swift/resource: clang headers, shims, like `isim swiftc -resource-dir`), not the Linux toolchain's,
+# whose Dispatch / CoreFoundation module maps clash with the SDK's. So LLDB runs from a layout of the toolchain's usr/
+# in the cache whose lib/swift is isim's resource directory (plus the toolchain's host/ and linux/), with liblldb
+# hard-linked there (LLDB resolves its own path, through symbolic links), or copied once when it cannot be.
+lldb_layout() {   # $1: a Swift toolchain's lldb; prints the layout's usr directory
+  local tc so res key dir d
+  tc=$(dirname -- "$(dirname -- "$(readlink -f -- "$1")")")
+  so=$(ls "$tc"/lib/liblldb.so.*.*.* 2>/dev/null | head -1)
+  res=$(readlink -f -- "$BIN/../swift/resource")
+  [ -f "$so" ] && [ -d "$res/shims" ] && [ -d "$tc/lib/clang" ] || return 1
+  key=$(printf '%s\n%s\n' "$so" "$res" | cksum | cut -d' ' -f1)
+  dir=${XDG_CACHE_HOME:-$HOME/.cache}/isim/lldb/$key/usr
+  if [ ! -f "$dir/.done" ] || [ "$so" -nt "$dir/.done" ]; then
+    rm -rf "$dir"; mkdir -p "$dir/bin" "$dir/lib/swift" || return 1
+    for d in "$tc"/bin/lldb*; do ln -s "$d" "$dir/bin/"; done
+    [ ! -e "$tc/bin/swift-plugin-server" ] || ln -s "$tc/bin/swift-plugin-server" "$dir/bin/"
+    if ! ln "$so" "$dir/lib/" 2>/dev/null; then
+      echo "isim debug: copying ${so##*/} ($(du -m "$so" | cut -f1) MB) into $dir/lib, once" >&2
+      cp "$so" "$dir/lib/" || return 1
+    fi
+    for d in "$tc"/lib/liblldb.so*; do [ -e "$dir/lib/${d##*/}" ] || ln -s "${so##*/}" "$dir/lib/${d##*/}"; done
+    ln -s "$tc/lib/clang" "$dir/lib/clang"
+    for d in "$res"/*; do ln -s "$d" "$dir/lib/swift/"; done
+    for d in host linux; do [ ! -e "$tc/lib/swift/$d" ] || ln -s "$tc/lib/swift/$d" "$dir/lib/swift/$d"; done
+    # LLDB's Python package, copied (2 MB): its relative links to liblldb must reach the layout's
+    for d in "$tc"/local/lib/python3* "$tc"/lib/python3*; do
+      [ -d "$d" ] || continue
+      mkdir -p "$dir/${d#"$tc"/}" && cp -a "$d/." "$dir/${d#"$tc"/}/" || return 1
+    done
+    touch "$dir/.done"
+  fi
+  echo "$dir"
+}
 desktop_caches() {  # refresh the desktop's caches where the tools exist (not needed by every desktop)
   ! command -v update-desktop-database >/dev/null || update-desktop-database -q "$1/applications" 2>/dev/null || true
   ! command -v update-mime-database >/dev/null || update-mime-database "$1/mime" >/dev/null 2>&1 || true
@@ -505,6 +546,7 @@ case "$cmd" in
         --dark) export ISIM_APPEARANCE=dark; shift ;;
         --headless) export ISIM_HEADLESS=1; shift ;;
         --script) export ISIM_SCRIPT=$2; shift 2 ;;
+        --wait-for-debugger) wait_debugger=1; shift ;;
         *) break ;;
       esac
     done
@@ -516,6 +558,8 @@ case "$cmd" in
       name=$(python3 -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1],"rb"))["CFBundleExecutable"])' "$app/Info.plist")
       exe=$app/$name
     fi
+    # the app's process (not the home screen's) waits for a debugger before its code runs (runtime/loader.c)
+    [ -z "${wait_debugger:-}" ] || export ISIM_WAIT_FOR_DEBUGGER=${exe##*/}
     if [ -d "$app" ] && [ -z "${ISIM_HEADLESS:-}" ] && [ -z "${ISIM_STANDALONE:-}" ]; then
       # like Xcode: install the app, boot the device and open the app over the home screen
       # (launch arguments apply to this launch; ISIM_STANDALONE=1 runs the app alone, without the home screen)
@@ -527,6 +571,68 @@ case "$cmd" in
         --open "$dst" "$dst/$name" "$@"
     fi
     exec "$BIN/isim-runtime" --root "$SDK" "$exe" "$@" ;;
+  debug)     # isim debug [lldb options] [run options] <App.app|binary> [args...] | --attach PID: LLDB with isim's support
+    lldb_opts=(); attach=
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        -o|-O|-s|-S|--one-line|--one-line-before-file|--source|--source-before-file) lldb_opts+=("$1" "${2:?$1 needs a value}"); shift 2 ;;
+        -b|--batch) lldb_opts+=(-b); shift ;;
+        --attach|-p) attach=${2:?usage: isim debug --attach PID}; shift 2 ;;
+        --device) export ISIM_DEVICE=$2; shift 2 ;;
+        --os) export ISIM_OS_VERSION=$2; shift 2 ;;
+        --zoom) export ISIM_ZOOM=$2; shift 2 ;;
+        --control) export ISIM_CONTROL=$2; [ -p "$2" ] || mkfifo "$2"; shift 2 ;;
+        --dark) export ISIM_APPEARANCE=dark; shift ;;
+        --headless) export ISIM_HEADLESS=1; shift ;;
+        --script) export ISIM_SCRIPT=$2; shift 2 ;;
+        --) shift; break ;;
+        -*) echo "isim debug: unknown option $1" >&2; exit 2 ;;
+        *) break ;;
+      esac
+    done
+    # the app gets the environment `isim run` gives it, not what LLDB runs with (below, or an ISIM_LLDB wrapper)
+    keep=; drop=
+    for v in LD_LIBRARY_PATH PYTHONHOME PYTHONPATH; do
+      if [ -n "${!v+x}" ]; then keep+=" '$v=${!v}'"; else drop+=" $v"; fi
+    done
+    # LLDB: ISIM_LLDB as it is, else the Swift toolchain's (Swift's LLDB knows Swift), from isim's layout of it
+    # (lldb_layout: expression evaluation), else lldb on PATH. ISIM_LLDB_LIBRARY_PATH / ISIM_LLDB_PYTHONHOME: the
+    # libraries LLDB links that the host lacks (Python 3.12's, libxml2.so.2) and that Python's home.
+    lldb=${ISIM_LLDB:-} lpath=${LD_LIBRARY_PATH:-}
+    if [ -z "$lldb" ] && swift_toolchain 2>/dev/null && [ -x "$SWIFT_TC/bin/lldb" ]; then
+      lldb=$SWIFT_TC/bin/lldb
+      if layout=$(lldb_layout "$lldb"); then lldb=$layout/bin/lldb lpath=$layout/lib${lpath:+:$lpath}; fi
+    fi
+    [ -n "$lldb" ] || lldb=$(command -v lldb) || { echo "isim debug: no lldb: install Swift $SWIFT_VERSION (isim toolchain install), or set ISIM_LLDB" >&2; exit 1; }
+    [ -z "${ISIM_LLDB_LIBRARY_PATH:-}" ] || lpath=$ISIM_LLDB_LIBRARY_PATH${lpath:+:$lpath}
+    lldb=(env ${lpath:+"LD_LIBRARY_PATH=$lpath"} ${ISIM_LLDB_PYTHONHOME:+"PYTHONHOME=$ISIM_LLDB_PYTHONHOME"} "$lldb")
+    if ! out=$("${lldb[@]}" --version 2>&1); then
+      lib=$(sed -n 's/.*error while loading shared libraries: \([^:]*\):.*/\1/p' <<<"$out" | head -1)
+      echo "isim debug: ${lldb[-1]} cannot run: $(if [ -n "$lib" ]; then echo "$lib is missing"; else head -1 <<<"$out"; fi)" >&2
+      case "$lib" in
+        libpython3*) echo "  Swift's LLDB links ${lib%.so*}'s shared library: install that Python version beside the system's (e.g. a python-build-standalone build) and set ISIM_LLDB_LIBRARY_PATH=<it>/lib ISIM_LLDB_PYTHONHOME=<it> (docs/DEBUGGING.md)" >&2 ;;
+        lib*) echo "  set ISIM_LLDB_LIBRARY_PATH to a directory with a compatible $lib (docs/DEBUGGING.md)" >&2 ;;
+      esac
+      exit 1
+    fi
+    # isim's support (tools/isim_lldb.py): the app's Mach-O images from their files, at their slides; the SDK, for
+    # Swift expressions
+    support=(-O "settings set target.sdk-path '$SDK'")
+    [ -z "$keep" ] || support+=(-O "settings set target.env-vars$keep")
+    [ -z "$drop" ] || support+=(-O "settings set target.unset-env-vars$drop")
+    if [ -n "$attach" ]; then
+      exec "${lldb[@]}" "${support[@]}" -p "$attach" -o "command script import $BIN/isim_lldb.py" "${lldb_opts[@]}"
+    fi
+    app=${1:?usage: isim debug [lldb options] [run options] <App.app|binary> [args...]}; shift
+    validate_app_device "$app" || exit 1
+    select_os
+    control_setup
+    exe=$app
+    if [ -d "$app" ]; then exe=$app/$(plist_get "$app/Info.plist" CFBundleExecutable); fi
+    [ -f "$exe" ] || { echo "isim debug: $exe does not exist" >&2; exit 1; }
+    [ ${#lldb_opts[@]} -gt 0 ] || echo "isim debug: set breakpoints (b File.swift:12), then run" >&2
+    exec "${lldb[@]}" "${support[@]}" -o "command script import $BIN/isim_lldb.py" "${lldb_opts[@]}" \
+      -- "$BIN/isim-runtime" --root "$SDK" "$exe" "$@" ;;
   metal-compile)   # issue #328: isim's MSL compiler (tools/mslc.py), as isim build and Metal's run-time compiles use it
     exec python3 "$BIN/mslc.py" "$@" ;;
   cc)

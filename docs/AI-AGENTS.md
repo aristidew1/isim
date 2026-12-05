@@ -141,6 +141,13 @@ Everything goes to the terminal:
 - the `signposts` script command summarizes the app's signpost intervals (Points of Interest);
 - `ISIM_OBJC_EXCEPTION_LOG=1` logs every Objective-C exception when it is thrown.
 
+To look inside a running app, debug it with LLDB in batch mode, commands in and text out ([DEBUGGING.md](DEBUGGING.md)):
+
+```bash
+isim debug -b -o "b LoginView.swift:42" -o run -o bt -o "frame variable" -o "po model" -o continue \
+  --headless --script "wait 2; tapid login" build/Debug-iphonesimulator/MyApp.app
+```
+
 A server that checks DeviceCheck tokens or App Attest attestations can be tested locally: `isim devicecheck validate
 TOKEN` (and `query` / `update TOKEN BIT0 BIT1`) answers like Apple's DeviceCheck server, and `isim appattest root`
 prints the device data's App Attest root certificate, which the server trusts in place of Apple's.

@@ -188,4 +188,5 @@ Releases are made by the Release workflow (`.github/workflows/release.yml`):
 | [docs/SCRIPTING.md](docs/SCRIPTING.md) | script commands and the `--control` channel |
 | [docs/AI-AGENTS.md](docs/AI-AGENTS.md) | developing apps with AI coding agents |
 | [docs/SYSTEM-PROMPTS.md](docs/SYSTEM-PROMPTS.md) | environment variables, simulated hardware |
+| [docs/DEBUGGING.md](docs/DEBUGGING.md) | `isim debug`: LLDB on isim apps, the loader's image list for debuggers |
 | [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) | why App Store upload from Linux is blocked |
