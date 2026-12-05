@@ -1648,6 +1648,12 @@ int main(int argc, char *argv[]) {
         CHECK(([[@[@"apple", @"Banana", @"cherry"] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF LIKE[c] '*an*'"]] isEqualToArray:(@[@"Banana"])]));
         CHECK(([[NSPredicate predicateWithFormat:@"SELF MATCHES '[0-9]{3}'"] evaluateWithObject:@"123"] && [[NSPredicate predicateWithFormat:@"%K BETWEEN {20, 40}", @"age"] evaluateWithObject:ada]));
         CHECK([[NSPredicate predicateWithFormat:@"friend.name == 'Bob' && NOT (age < 30)"] evaluateWithObject:ada]);
+        {   /* a {...} literal is an aggregate of its items, constants included (iOS: Core Data's SQLite store tells it from a constant array) */
+            NSExpression *agg = [(NSComparisonPredicate *)[NSPredicate predicateWithFormat:@"age BETWEEN {20, 40}"] rightExpression];
+            CHECK(agg.expressionType == NSAggregateExpressionType && [agg.collection count] == 2 && [agg.collection[0] expressionType] == NSConstantValueExpressionType
+                  && [[agg.collection[1] constantValue] isEqual:@40] && [[agg expressionValueWithObject:nil context:nil] isEqual:(@[@20, @40])]);
+            CHECK([[[NSPredicate predicateWithFormat:@"age IN {1, 2}"] predicateFormat] isEqualToString:@"age IN {1, 2}"]);
+        }
         CHECK([[NSPredicate predicateWithFormat:@"age == $AGE"] evaluateWithObject:bob substitutionVariables:@{@"AGE": @30}]);
 
         // data, property lists, keyed archives, UUID, undo
