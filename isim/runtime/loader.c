@@ -10,7 +10,9 @@
  * @rpath/@executable_path/@loader_path, __mod_init_func and __init_offsets,
  * thread-local variables, dlopen of dylibs, bundles and frameworks (never
  * unloaded). Host pseudo-libraries (libSystem, libobjc, libisim_host) are
- * tables of Linux-native functions (runtime.h).
+ * tables of Linux-native functions (runtime.h). Debuggers find the images in a
+ * list laid out as dyld's dyld_all_image_infos ("the debugger interface",
+ * docs/DEBUGGING.md).
  *
  * Not supported: fat files, weak-def coalescing, code signature validation,
  * dyld interposing, DYLD_* env vars.
@@ -60,6 +62,7 @@ struct image {
     const struct linkedit_data_command *chained, *exports;
     const struct entry_point_command *entry;
     int objc_mapped, initialized;
+    time_t mtime;                             /* the file's modification time (the debuggers' image list) */
 };
 
 static struct image *images[MAX_IMAGES];
@@ -444,6 +447,7 @@ static struct image *map_image(const char *path, int want_type) {
     struct image *im = calloc(1, sizeof *im);
     im->path = realpath(path, NULL); if (!im->path) im->path = strdup(path);
     im->file_size = st.st_size;
+    im->mtime = st.st_mtime;
     im->file = mmap(NULL, im->file_size, PROT_READ, MAP_PRIVATE, fd, 0);
     close(fd);
     if (im->file == MAP_FAILED) isim_fatal("%s: mmap failed", path);
@@ -526,6 +530,68 @@ static struct image *load_image(const char *path, int want_type) {
         im->deps[i] = dep;
     }
     return im;
+}
+
+/* ---------------- the debugger interface ----------------
+ * A debugger attached to isim-runtime debugs a Linux process: its dynamic-loader support (LLDB's POSIX-DYLD, GDB's
+ * solib-svr4) lists the ELF libraries, not the guest's Mach-O images. The loader lists those the way dyld lists them
+ * for debuggers on iOS: isim_dyld_all_image_infos has the layout of dyld's dyld_all_image_infos, version 1
+ * (<mach-o/dyld_images.h>: version, infoArrayCount, infoArray of { imageLoadAddress, imageFilePath,
+ * imageFileModDate }, notification), and the loader calls notification(dyld_image_adding, n, info) once new images
+ * are linked, before their initializers run, and notification(dyld_image_removing, ...) for every image when the
+ * process exits. A debugger breaks on the notification function and reads the list: isim's LLDB support
+ * (tools/isim_lldb.py, `isim debug`, docs/DEBUGGING.md) loads each image from its file at its slide, as LLDB loads
+ * dyld's images on a Mac, so it has the app's symbols, its DWARF (the debug map's .o files, or a dSYM) and its
+ * unwind information. The cost: a table of pointers and an empty call per batch of images.
+ * Not GDB's JIT interface (__jit_debug_register_code): LLDB reads its objects from memory as JIT modules, for which it
+ * reads no debug map (no DWARF, no source lines), and places a Mach-O's sections with a heuristic made for MCJIT's
+ * relocated .o files that puts a mapped executable's or dylib's segments at wrong addresses (measured: __PAGEZERO over
+ * __TEXT, no symbols in backtraces). */
+struct isim_dyld_image_info { const void *imageLoadAddress; const char *imageFilePath; uintptr_t imageFileModDate; };
+enum { DYLD_IMAGE_ADDING = 0, DYLD_IMAGE_REMOVING = 1 };
+typedef void (*isim_dyld_image_notifier_fn)(int mode, uint32_t info_count, const struct isim_dyld_image_info *info);
+struct isim_dyld_all_image_infos {
+    uint32_t version, infoArrayCount;
+    const struct isim_dyld_image_info *infoArray;
+    isim_dyld_image_notifier_fn notification;
+    _Bool processDetachedFromSharedRegion;
+};
+static struct isim_dyld_image_info debug_images[MAX_IMAGES];
+__attribute__((noinline, used)) void isim_dyld_image_notifier(int mode, uint32_t info_count, const struct isim_dyld_image_info *info) {
+    (void)mode; (void)info_count; (void)info;
+    __asm__ volatile("" ::: "memory");                 /* where the debugger breaks: the calls must stay */
+}
+__attribute__((used)) struct isim_dyld_all_image_infos isim_dyld_all_image_infos = { 1, 0, debug_images, isim_dyld_image_notifier, 0 };
+
+/* images[first..nimages) are linked: list them (before their initializers run, so breakpoints in them work) */
+static void debugger_images_added(int first) {
+    if (first >= nimages) return;
+    for (int i = first; i < nimages; i++)
+        debug_images[i] = (struct isim_dyld_image_info){ images[i]->base, images[i]->path, (uintptr_t)images[i]->mtime };
+    isim_dyld_all_image_infos.infoArrayCount = (uint32_t)nimages;
+    isim_dyld_image_notifier(DYLD_IMAGE_ADDING, (uint32_t)(nimages - first), debug_images + first);
+}
+/* at exit (atexit, after the guest's own handlers): the images go away */
+static void debugger_images_removed(void) {
+    uint32_t n = isim_dyld_all_image_infos.infoArrayCount;
+    isim_dyld_all_image_infos.infoArrayCount = 0;
+    isim_dyld_image_notifier(DYLD_IMAGE_REMOVING, n, debug_images);
+}
+/* ISIM_WAIT_FOR_DEBUGGER=1 (any app) or the app's executable (its name or path): the app waits, once its images are
+ * listed and before their initializers run, until a debugger attaches (Xcode's "Wait for the executable to be
+ * launched"; `isim run --wait-for-debugger`, `isim debug --attach PID`) */
+static void wait_for_debugger(void) {
+    const char *w = getenv("ISIM_WAIT_FOR_DEBUGGER");
+    if (!w || !*w || !strcmp(w, "0") || !main_image) return;
+    const char *name = strrchr(main_image->path, '/'); name = name ? name + 1 : main_image->path;
+    if (strcmp(w, "1") && strcmp(w, name) && strcmp(w, main_image->path)) return;
+    if (isim_debugger_attached() != 0) return;             /* attached already, or this host cannot tell */
+    isim_debugger_allow_attach();
+    fprintf(stderr, "isim: %s is waiting for a debugger: pid %d (isim debug --attach %d)\n", name, (int)getpid(), (int)getpid());
+    while (isim_debugger_attached() == 0) {
+        struct timespec ts = { 0, 20 * 1000 * 1000 };
+        nanosleep(&ts, NULL);
+    }
 }
 
 /* ---------------- thread-local variables (Mach-O TLV) ----------------
@@ -1367,6 +1433,7 @@ static void link_new_images(int first, int gargc, char **gargv) {
             struct segment_command_64 *sg = order[i]->segs[s];
             if (is_mapped_seg(sg)) mprotect((void *)(uintptr_t)(sg->vmaddr + order[i]->slide), sg->vmsize, prot_of(sg->initprot));
         }
+    debugger_images_added(first);
     for (int i = 0; i < n; i++) for (int c = 0; c < nadd_cbs; c++) add_cbs[c](order[i]->base, (intptr_t)order[i]->slide);
     char *apple[] = { NULL };
     char *noargv[] = { NULL };
@@ -1449,6 +1516,9 @@ int main(int argc, char **argv, char **envp) {
             if (is_mapped_seg(sg)) mprotect((void *)(uintptr_t)(sg->vmaddr + order[i]->slide), sg->vmsize, prot_of(sg->initprot));
         }
     if (unresolved_count) fprintf(stderr, "isim: %d unresolved symbol(s); calling them aborts\n", unresolved_count);
+    debugger_images_added(0);                            /* debuggers see the images before any of their code runs */
+    atexit(debugger_images_removed);
+    wait_for_debugger();
 
     char exec_path[PATH_MAX + 32]; snprintf(exec_path, sizeof exec_path, "executable_path=%s", main_image->path);
     char *apple[] = { exec_path, NULL };
