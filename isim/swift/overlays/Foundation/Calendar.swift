@@ -133,31 +133,53 @@ public struct Calendar: Hashable, Sendable, CustomStringConvertible {
 
     public let identifier: Identifier
     public var timeZone: TimeZone
-    public var locale: Locale?
-    public var firstWeekday: Int
-    public var minimumDaysInFirstWeek: Int
+    /// the locale set on the calendar (Calendar.current: the current locale); nil for Calendar(identifier:), which
+    /// formats in the current locale but takes no week data from it
+    var _locale: Locale?
+    public var locale: Locale? {
+        get { _locale ?? .current }
+        set { _locale = newValue }
+    }
+    /// the first weekday and the minimum days in the first week, when set (or ISO 8601's Monday and 4 days)
+    var _firstWeekday: Int?
+    var _minimumDaysInFirstWeek: Int?
+    /// As Foundation's calendars (swift-foundation's _CalendarGregorian / _CalendarICU): the value set, else the
+    /// locale's week data (CLDR weekData: Monday and 4 days for fr_FR, Sunday and 1 day for en_US), else Sunday and
+    /// 1 day for a calendar without a locale (Calendar(identifier:)). Setting `locale` changes them unless they were set.
+    public var firstWeekday: Int {
+        get { _firstWeekday ?? _locale.map { $0.firstDayOfWeek._number } ?? 1 }
+        set { _firstWeekday = newValue }
+    }
+    public var minimumDaysInFirstWeek: Int {
+        get { _minimumDaysInFirstWeek ?? _locale.map { $0._minimumDaysInFirstWeek } ?? 1 }
+        set { _minimumDaysInFirstWeek = Swift.min(Swift.max(newValue, 1), 7) }
+    }
 
     public init(identifier: Identifier) {
         self.identifier = identifier
         timeZone = .current
-        locale = .current
-        firstWeekday = identifier == .iso8601 ? 2 : Calendar.defaultFirstWeekday()
-        minimumDaysInFirstWeek = identifier == .iso8601 ? 4 : 1
+        _locale = nil
+        if identifier == .iso8601 { _firstWeekday = 2; _minimumDaysInFirstWeek = 4 }
         if identifier != .gregorian && identifier != .iso8601 && !Calendar._icuAvailable {
             NSLog("isim Calendar: %@ calendar needs the host's ICU (libicu); using Gregorian rules", identifier.rawValue)
         }
     }
-    /// the current locale's calendar ("th_TH@calendar=buddhist" -> Buddhist)
+    /// the current locale's calendar ("th_TH@calendar=buddhist" -> Buddhist), with the current locale (its week data)
     public static var current: Calendar {
-        Calendar(identifier: Calendar.Identifier(_icuName: NSLocale.__isim_current().calendarIdentifier) ?? .gregorian)
+        var c = Calendar(identifier: Calendar.Identifier(_icuName: NSLocale.__isim_current().calendarIdentifier) ?? .gregorian)
+        c._locale = .current
+        return c
     }
     public static var autoupdatingCurrent: Calendar { current }
-    static func defaultFirstWeekday() -> Int {
-        // Monday in most regions; Sunday in the US, Canada, Japan, Brazil, Mexico, ... (CLDR weekData)
-        let sundayFirst: Set<String> = ["US", "CA", "JP", "BR", "MX", "PH", "IL", "ZA", "KR", "TW", "HK", "IN", "SA", "AU", "AR", "CO", "PE", "VE", "GT", "SV", "HN", "NI", "PA", "DO", "PR", "KE", "TH"]
-        return sundayFirst.contains(Locale.current.regionCode ?? "US") ? 1 : 2
-    }
     public var description: String { "\(identifier) (\(timeZone.identifier))" }
+    /// equal when they compute alike: identifier, time zone, locale and week (whether the week was set or derived)
+    public static func == (a: Calendar, b: Calendar) -> Bool {
+        a.identifier == b.identifier && a.timeZone == b.timeZone && a.locale == b.locale && a.firstWeekday == b.firstWeekday &&
+            a.minimumDaysInFirstWeek == b.minimumDaysInFirstWeek
+    }
+    public func hash(into h: inout Hasher) {
+        h.combine(identifier); h.combine(timeZone); h.combine(firstWeekday); h.combine(minimumDaysInFirstWeek)
+    }
 
     // MARK: core conversions
     func offset(_ d: Date) -> Int { timeZone.secondsFromGMT(for: d) }

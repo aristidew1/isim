@@ -100,6 +100,12 @@ func check(_ ok: @autoclosure () -> Bool, _ what: String) {
         check(complete == "jeudi 29 février 2024 à 14:45:30 UTC+1", "Date.FormatStyle complete, fr_FR: CLDR's zone name (\(complete))")
         let arabic = 42.formatted(.number.locale(Locale(identifier: "ar_EG")))
         check(arabic == "٤٢", "numbers in ar_EG use Arabic-Indic digits (\(arabic))")
+        var frCal = Calendar(identifier: .gregorian); frCal.locale = fr
+        var usCal = Calendar(identifier: .gregorian); usCal.locale = us
+        let weeks = [frCal.firstWeekday, frCal.minimumDaysInFirstWeek, usCal.firstWeekday, usCal.minimumDaysInFirstWeek]
+        check(weeks == [2, 4, 1, 1], "Calendar's week follows its locale (\(weeks))")
+        frCal.firstWeekday = 3          // swift-foundation: a value set stays; ISO 8601 is Monday and 4 days
+        check(frCal.firstWeekday == 3 && Calendar(identifier: .iso8601).minimumDaysInFirstWeek == 4, "a first weekday set stays; ISO 8601 has 4 days")
         let la = TimeZone(identifier: "America/Los_Angeles")!
         let names = [la.localizedName(for: .standard, locale: us), la.localizedName(for: .shortGeneric, locale: us),
                      TimeZone(identifier: "Europe/Paris")!.localizedName(for: .generic, locale: fr)]
