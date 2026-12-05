@@ -274,7 +274,7 @@ typedef NS_ENUM(NSInteger, NSByteCountFormatterCountStyle) {
 + (NSString *)localizedStringByJoiningStrings:(NSArray<NSString *> *)strings;
 /* isim-private: Swift ListFormatStyle (width: 0 standard, 1 short, 2 narrow) */
 + (NSString *)_isim_joinStrings:(NSArray<NSString *> *)strings locale:(NSLocale *)locale orList:(BOOL)orList width:(NSInteger)width;
-- (nullable NSString *)stringFromItems:(NSArray *)items;
+- (nullable NSString *)stringFromItems:(NSArray *)items NS_SWIFT_NAME(string(from:));
 @end
 
 @interface NSPersonNameComponents : NSObject <NSCopying, NSSecureCoding>

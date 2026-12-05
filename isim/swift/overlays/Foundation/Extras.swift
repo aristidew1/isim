@@ -86,6 +86,19 @@ extension NSNumber: ExpressibleByIntegerLiteral, ExpressibleByFloatLiteral, Expr
     public required convenience init(floatLiteral value: Double) { self.init(double: value) }
     public required convenience init(booleanLiteral value: Bool) { self.init(bool: value) }
 }
+// like Apple's overlay: collection literals where an NSArray / NSDictionary / NSOrderedSet is expected
+// (`let d: NSDictionary = ["k": 1]`, `[NSDictionary]` of dictionary literals)
+extension NSArray: ExpressibleByArrayLiteral {
+    public required convenience init(arrayLiteral elements: Any...) { self.init(array: elements) }
+}
+extension NSOrderedSet: ExpressibleByArrayLiteral {
+    public required convenience init(arrayLiteral elements: Any...) { self.init(array: elements) }
+}
+extension NSDictionary: ExpressibleByDictionaryLiteral {
+    public required convenience init(dictionaryLiteral elements: (Any, Any)...) {
+        self.init(objects: elements.map { $0.1 }, forKeys: elements.map { $0.0 as AnyObject as! NSCopying })
+    }
+}
 extension Int64: _ObjectiveCBridgeable {
     public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
     public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int64?) { result = x.longLongValue }

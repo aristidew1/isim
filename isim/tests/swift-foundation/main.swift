@@ -10,6 +10,22 @@ func check(_ ok: @autoclosure () -> Bool, _ what: String) {
 }
 
 /// CoreFoundation from Swift (CFURL, CFLocale, CFPreferences: managed like Apple's) and String.applyingTransform
+/// Swift collection literals for Foundation classes (Apple's overlay: NSArray / NSOrderedSet ExpressibleByArrayLiteral,
+/// NSDictionary ExpressibleByDictionaryLiteral) and ListFormatter's Swift name, string(from:)
+func literalAndNameChecks() {
+    let d: NSDictionary = ["k": 1, "s": "v"]
+    let rows: [NSDictionary] = [["name": "Alice", "age": 31], ["name": "bob", "age": 40]]
+    check(d.count == 2 && d["k"] as? Int == 1 && rows.count == 2 && rows[1]["age"] as? Int == 40, "NSDictionary dictionary literals")
+    let a: NSArray = [1, "two", 3.0]
+    check(a.count == 3 && a[1] as? String == "two" && a[2] as? Double == 3.0, "NSArray array literal")
+    let o: NSOrderedSet = ["x", "y", "x"]
+    check(o.count == 2 && o[1] as? String == "y", "NSOrderedSet array literal (duplicates dropped)")
+    let lf = ListFormatter()
+    lf.locale = Locale(identifier: "en_US")
+    let joined = lf.string(from: ["a", "b", "c"])
+    check(joined == "a, b, and c", "ListFormatter.string(from:) (\(joined ?? "nil"))")
+}
+
 /// LengthFormatter, MassFormatter, EnergyFormatter (issue #350): the region's units, styles, person and food uses, parsing
 func physicalFormatterChecks() {
     let us = Locale(identifier: "en_US"), de = Locale(identifier: "de_DE"), gb = Locale(identifier: "en_GB")
@@ -1067,6 +1083,7 @@ func lockingChecks() {
         attributedStringChecks()
         fileChecks()
         localeChecks()
+        literalAndNameChecks()
         physicalFormatterChecks(); coreFoundationChecks()
         xmlParserChecks()
         urlProtocolChecks()
