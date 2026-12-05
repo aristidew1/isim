@@ -1,7 +1,8 @@
-/* isim Foundation (ARC): NSNumberFormatter (decimal engine with ICU-style rounding of the shortest decimal
- * representation), NSISO8601DateFormatter, NSRelativeDateTimeFormatter, NSDateComponentsFormatter,
- * NSDateIntervalFormatter, NSByteCountFormatter, NSListFormatter, NSPersonNameComponents(+Formatter), NSCalendar
- * (minimal). Locale data comes from Locale.m (isim_locale.h); formats follow the device region like iOS. */
+/* isim Foundation (ARC): NSNumberFormatter (the host's ICU, configured as CFNumberFormatter configures it; without
+ * ICU a decimal engine with ICU-style rounding of the shortest decimal representation), localized numbers in string
+ * formats, NSISO8601DateFormatter, NSRelativeDateTimeFormatter, NSDateComponentsFormatter, NSDateIntervalFormatter,
+ * NSByteCountFormatter, NSListFormatter, NSPersonNameComponents(+Formatter), NSCalendar (minimal). Locale data comes
+ * from Locale.m (isim_locale.h); formats follow the device region like iOS. */
 #import <Foundation/Foundation.h>
 #pragma clang diagnostic ignored "-Wunguarded-availability-new"   /* Foundation implements the iOS 18 / 26 units */
 #include <ctype.h>
@@ -11,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <isim_host.h>
 #include "isim_foundation.h"
 #include "isim_locale.h"
 
@@ -214,6 +216,7 @@ static NSString *ordinal_suffix(long long n, NSString *lang) {
     NSUInteger _formatWidth; NSNumberFormatterPadPosition _padPosition; NSString *_padChar; NSInteger _minGroupDigits;
     BOOL _alwaysDec, _partial; NSFormattingContext _context; NSNumberFormatterBehavior _behavior;
     NSDictionary *_taNeg, *_taPos, *_taZero, *_taNil, *_taNaN, *_taPosInf, *_taNegInf;
+    BOOL _maxIntSet, _groupSizeSet, _group2Set, _roundingSet;     /* set explicitly: passed on to ICU */
 }
 static NSNumberFormatterBehavior defaultNumberBehavior = NSNumberFormatterBehavior10_4;
 + (NSNumberFormatterBehavior)defaultFormatterBehavior { return defaultNumberBehavior; }
@@ -271,6 +274,10 @@ TA(textAttributesForNegativeInfinity, setTextAttributesForNegativeInfinity, _taN
     f->_formatWidth = _formatWidth; f->_padPosition = _padPosition; f->_padChar = _padChar; f->_minGroupDigits = _minGroupDigits;
     f->_alwaysDec = _alwaysDec; f->_partial = _partial; f->_context = _context; f->_behavior = _behavior;
     f->_taNeg = _taNeg; f->_taPos = _taPos; f->_taZero = _taZero; f->_taNil = _taNil; f->_taNaN = _taNaN; f->_taPosInf = _taPosInf; f->_taNegInf = _taNegInf;
+    f->_posPrefix = _posPrefix; f->_posSuffix = _posSuffix; f->_negPrefix = _negPrefix; f->_negSuffix = _negSuffix;
+    f->_posFormat = _posFormat; f->_negFormat = _negFormat; f->_plus = _plus; f->_exp = _exp; f->_posInf = _posInf; f->_negInf = _negInf;
+    f->_maxIntSet = _maxIntSet; f->_groupSizeSet = _groupSizeSet; f->_group2Set = _group2Set; f->_roundingSet = _roundingSet;
+    f->_generatesDecimal = _generatesDecimal;
     return f;
 }
 - (const isim_region_t *)_region { return isim_region(isim_locale_ident(_locale)); }
@@ -295,18 +302,18 @@ TA(textAttributesForNegativeInfinity, setTextAttributesForNegativeInfinity, _taN
 ACC(NSUInteger, minimumFractionDigits, setMinimumFractionDigits, _minFrac, (_fracSet = YES, _maxFrac = MAX(_maxFrac, v)))
 ACC(NSUInteger, maximumFractionDigits, setMaximumFractionDigits, _maxFrac, (_fracSet = YES, _minFrac = MIN(_minFrac, v)))
 ACC(NSUInteger, minimumIntegerDigits, setMinimumIntegerDigits, _minInt, (_intSet = YES, _maxInt = MAX(_maxInt, v)))
-ACC(NSUInteger, maximumIntegerDigits, setMaximumIntegerDigits, _maxInt, (_minInt = MIN(_minInt, v)))
+ACC(NSUInteger, maximumIntegerDigits, setMaximumIntegerDigits, _maxInt, (_maxIntSet = YES, _minInt = MIN(_minInt, v)))
 ACC(NSUInteger, minimumSignificantDigits, setMinimumSignificantDigits, _minSig, (_useSig = YES, _maxSig = MAX(_maxSig, v)))
 ACC(NSUInteger, maximumSignificantDigits, setMaximumSignificantDigits, _maxSig, (_useSig = YES, _minSig = MIN(_minSig, v)))
 ACC(BOOL, usesSignificantDigits, setUsesSignificantDigits, _useSig, (void)0)
 ACC(BOOL, usesGroupingSeparator, setUsesGroupingSeparator, _grouping, _groupSet = YES)
-ACC(NSUInteger, groupingSize, setGroupingSize, _groupSize, (void)0)
-ACC(NSUInteger, secondaryGroupingSize, setSecondaryGroupingSize, _group2, (void)0)
+ACC(NSUInteger, groupingSize, setGroupingSize, _groupSize, _groupSizeSet = YES)
+ACC(NSUInteger, secondaryGroupingSize, setSecondaryGroupingSize, _group2, _group2Set = YES)
 ACC(BOOL, isLenient, setLenient, _lenient, (void)0)
 ACC(BOOL, allowsFloats, setAllowsFloats, _allowsFloats, (void)0)
 ACC(BOOL, generatesDecimalNumbers, setGeneratesDecimalNumbers, _generatesDecimal, (void)0)
 - (NSNumberFormatterRoundingMode)roundingMode { return (NSNumberFormatterRoundingMode)_rounding; }
-- (void)setRoundingMode:(NSNumberFormatterRoundingMode)m { _rounding = (NSInteger)m; }
+- (void)setRoundingMode:(NSNumberFormatterRoundingMode)m { _rounding = (NSInteger)m; _roundingSet = YES; }
 - (NSNumber *)roundingIncrement { return _increment ?: @0; }
 - (void)setRoundingIncrement:(NSNumber *)n { _increment = n; }
 - (NSNumber *)multiplier { return _multiplier ?: (_style == NSNumberFormatterPercentStyle ? @100 : nil); }
@@ -403,8 +410,8 @@ STR(negativeInfinitySymbol, setNegativeInfinitySymbol, _negInf, @"-∞")
     switch (_style) {
     case NSNumberFormatterSpellOutStyle: {
         /* ICU's rule-based spell-out for every language; the built-in one is English */
-        NSString *icu = isim_icu_on() ? isim_icu_number_style(isim_locale_ident(_locale), 5, nil, neg ? -v : v) : nil;
-        return icu ?: spell_out(neg ? -v : v, lang);
+        NSString *icu = isim_icu_on() ? isim_icu_number_style(isim_locale_ident(_locale), 5, nil, v) : nil;   /* v is signed */
+        return icu ?: spell_out(v, lang);
     }
     case NSNumberFormatterOrdinalStyle: {
         if (!isim_lang_builtin(lang) && isim_icu_on()) {
@@ -446,22 +453,93 @@ STR(negativeInfinitySymbol, setNegativeInfinitySymbol, _negInf, @"-∞")
     }
     return [NSString stringWithFormat:@"%@%@%@", pre, body, suf];
 }
+/* ---- formatting with the host's ICU, as Apple's NSNumberFormatter (CFNumberFormatter on a UNumberFormat) ----
+ * The UNumberFormat of the style and locale (ICU's patterns, symbols, numbering system: Arabic-Indic digits in
+ * ar_EG; rule-based spell-out and ordinals), with the settings made on this formatter applied on top, the way
+ * CFNumberFormatterSetProperty applies them. The built-in engine above is the fallback without ICU. */
+- (int)_icuStyle {
+    switch (_style) {
+    case NSNumberFormatterNoStyle: return 0;                        /* "#" (isim_icu_number_format_config) */
+    case NSNumberFormatterCurrencyISOCodeStyle: return 10;          /* UNUM_CURRENCY_ISO */
+    case NSNumberFormatterCurrencyPluralStyle: return 11;           /* UNUM_CURRENCY_PLURAL */
+    case NSNumberFormatterCurrencyAccountingStyle: return 12;       /* UNUM_CURRENCY_ACCOUNTING */
+    default: return (int)_style;                                    /* decimal 1 .. ordinal 6: the same numbers */
+    }
+}
+- (NSString *)_icuConfig {
+    NSMutableArray<NSString *> *c = [NSMutableArray array];
+    BOOL ruleBased = _style == NSNumberFormatterSpellOutStyle || _style == NSNumberFormatterOrdinalStyle;
+    BOOL patterned = !ruleBased && _style != NSNumberFormatterCurrencyPluralStyle;   /* CFNumberFormatter's pattern styles */
+#define ADD(...) [c addObject:[NSString stringWithFormat:__VA_ARGS__]]
+    if (patterned && (_posFormat || _negFormat)) ADD(@"p%@", _negFormat ? [NSString stringWithFormat:@"%@;%@", self.positiveFormat, _negFormat] : _posFormat);
+    if (patterned) ADD(@"a9=1");                                    /* UNUM_MULTIPLIER: the formatter multiplies (below) */
+    if (_curCode) ADD(@"t5=%@", _curCode);                          /* UNUM_CURRENCY_CODE */
+    if (_fracSet) { ADD(@"a6=%lu", (unsigned long)_maxFrac); ADD(@"a7=%lu", (unsigned long)_minFrac); }
+    if (_maxIntSet) ADD(@"a3=%lu", (unsigned long)_maxInt);
+    if (_intSet) ADD(@"a4=%lu", (unsigned long)_minInt);
+    if (_useSig) { ADD(@"a16=1"); ADD(@"a18=%lu", (unsigned long)_maxSig); ADD(@"a17=%lu", (unsigned long)_minSig); }
+    if (_groupSet) ADD(@"a1=%d", _grouping ? 1 : 0);
+    if (_groupSizeSet) ADD(@"a10=%lu", (unsigned long)_groupSize);
+    if (_group2Set) ADD(@"a15=%lu", (unsigned long)_group2);
+    if (_roundingSet) ADD(@"a11=%ld", (long)_rounding);             /* NSNumberFormatterRoundingMode == UNumberFormatRoundingMode */
+    if (_increment.doubleValue > 0) ADD(@"d12=%.17g", _increment.doubleValue);
+    if (_formatWidth) { ADD(@"a13=%lu", (unsigned long)_formatWidth); ADD(@"a14=%ld", (long)_padPosition); ADD(@"t4=%@", self.paddingCharacter); }
+    if (_minGroupDigits > 0) ADD(@"a22=%ld", (long)_minGroupDigits);
+    if (_alwaysDec) ADD(@"a2=1");
+    if (_dec) { ADD(@"s0=%@", _dec); ADD(@"s10=%@", _dec); }        /* decimal and currency decimal separators */
+    if (_grp) { ADD(@"s1=%@", _grp); ADD(@"s17=%@", _grp); }
+    if (_percent) ADD(@"s3=%@", _percent);
+    if (_minus) ADD(@"s6=%@", _minus);
+    if (_plus) ADD(@"s7=%@", _plus);
+    if (_cur) ADD(@"s8=%@", _cur);
+    if (_intlCur) ADD(@"s9=%@", _intlCur);
+    if (_exp) ADD(@"s11=%@", _exp);
+    if (_posPrefix) ADD(@"t0=%@", _posPrefix);
+    if (_posSuffix) ADD(@"t1=%@", _posSuffix);
+    if (_negPrefix) ADD(@"t2=%@", _negPrefix);
+    if (_negSuffix) ADD(@"t3=%@", _negSuffix);
+#undef ADD
+    return [c componentsJoinedByString:@"\x1f"];
+}
+/* the value as CFNumberFormatterCreateStringWithValue passes it: integers as exact decimal strings, the multiplier
+ * (percent's 100 or the formatter's) applied by the formatter */
+- (NSString *)_icuStringFromNumber:(NSNumber *)number {
+    double mul = self.multiplier ? self.multiplier.doubleValue : 1, whole;
+    if (modf(mul, &whole) < FLT_EPSILON) mul = floor(mul);
+    const char *t = number.objCType;
+    NSString *dec = nil;
+    double v = number.doubleValue;
+    if (t && strchr("cislqCISLQB", t[0])) {
+        char buf[48];
+        if (t[0] == 'Q' || t[0] == 'L') snprintf(buf, sizeof buf, "%llu", mul == 1 ? number.unsignedLongLongValue : (unsigned long long)((double)number.unsignedLongLongValue * mul));
+        else snprintf(buf, sizeof buf, "%lld", mul == 1 ? number.longLongValue : (long long)((double)number.longLongValue * mul));
+        dec = @(buf);
+    } else if (mul != 1) {
+        v *= mul;
+    }
+    return isim_icu_number_config_string(isim_icu_locale_id(_locale), [self _icuStyle], [self _icuConfig], v, dec);
+}
 - (NSString *)stringFromNumber:(NSNumber *)number {
-    NSString *out = [self _stringFromNumber:number];
+    BOOL icu = NO;
+    NSString *out = [self _stringFromNumber:number icu:&icu];
     if (!number || isnan(number.doubleValue)) return out;
-    out = [self _padded:out negative:number.doubleValue < 0];
+    if (!icu) out = [self _padded:out negative:number.doubleValue < 0];   /* ICU pads (UNUM_FORMAT_WIDTH) itself */
     /* spelled-out numbers start a sentence or stand alone capitalized, as on iOS */
     if (out.length && _style == NSNumberFormatterSpellOutStyle
         && (_context == NSFormattingContextBeginningOfSentence || _context == NSFormattingContextStandalone || _context == NSFormattingContextListItem))
         out = [[[out substringToIndex:1] uppercaseString] stringByAppendingString:[out substringFromIndex:1]];
     return out;
 }
-- (NSString *)_stringFromNumber:(NSNumber *)number {
+- (NSString *)_stringFromNumber:(NSNumber *)number icu:(BOOL *)icu {
     if (!number) return self.nilSymbol;
     double v = number.doubleValue;
     if (isnan(v)) return self.notANumberSymbol;
     if (isinf(v)) return v > 0 ? self.positiveInfinitySymbol : self.negativeInfinitySymbol;
     if (v == 0 && _zero) return _zero;
+    if (isim_icu_on()) {
+        NSString *s = [self _icuStringFromNumber:number];
+        if (s) { *icu = YES; return s; }
+    }
     double mul = self.multiplier ? self.multiplier.doubleValue : 1;
     decnum x;
     const char *objType = number.objCType;
@@ -484,6 +562,13 @@ STR(negativeInfinitySymbol, setNegativeInfinitySymbol, _negInf, @"-∞")
     if (!dec_from_string(s.UTF8String, &x, &neg)) return self.notANumberSymbol;
     double mul = self.multiplier ? self.multiplier.doubleValue : 1;
     if (mul != 1) { int shift = (int)lround(log10(mul)); if (pow(10, shift) == mul) x.e += shift; else { double v = dec_to_double(&x) * mul; dec_from_double(v, &x); } }
+    if (isim_icu_on()) {                                         /* ICU's unum_formatDecimal: exact, like NSDecimalNumber */
+        NSMutableString *d = [NSMutableString stringWithString:neg ? @"-0." : @"0."];
+        for (int i = 0; i < x.n; i++) [d appendFormat:@"%c", x.d[i]];
+        if (x.n) [d appendFormat:@"e%d", x.e]; else [d setString:@"0"];
+        NSString *icu = isim_icu_number_config_string(isim_icu_locale_id(_locale), [self _icuStyle], [self _icuConfig], 0, d);
+        if (icu) return icu;
+    }
     return [self _formatDecimal:x negative:neg value:(neg ? -1 : 1) * dec_to_double(&x)];
 }
 - (NSString *)stringForObjectValue:(id)obj { return [obj isKindOfClass:[NSNumber class]] ? [self stringFromNumber:obj] : nil; }

@@ -1,5 +1,5 @@
 """Foundation's newer format styles (issue #352): URL.FormatStyle / ParseStrategy, URL.Template, Date.HTTPFormatStyle,
-Calendar.RecurrenceRule."""
+Calendar.RecurrenceRule; locale-dependent formatting on the host's ICU (Apple's values from orchard's reference run)."""
 from isimtest import need_apps, selftest
 
 

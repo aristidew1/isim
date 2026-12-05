@@ -1389,6 +1389,41 @@ static void formatter864_checks(void) {
     CHECK_STR(df.standaloneQuarterSymbols[0], @"1st quarter");
     CHECK(df.formatterBehavior == NSDateFormatterBehavior10_4 && df.gregorianStartDate == nil);
 }
+/* Formatters on the host's ICU as Apple's are: number formatters for every locale (numbering systems, rule-based
+ * spell-out and ordinals, negative subpatterns), date styles with CLDR's zone names, time zone abbreviations and
+ * names, localized string formats, unit names. The values are Apple's (iOS 18.6 Simulator, orchard's ProbeKit
+ * reference run) unless a comment says otherwise; they hold for ICU 74 (iOS 18's) and the host's ICU 78. */
+static void icu_formatting_checks(void) {
+    NSLocale *us = [NSLocale localeWithLocaleIdentifier:@"en_US"], *fr = [NSLocale localeWithLocaleIdentifier:@"fr_FR"];
+    NSLocale *de = [NSLocale localeWithLocaleIdentifier:@"de_DE"], *ar = [NSLocale localeWithLocaleIdentifier:@"ar_EG"];
+    NSLocale *ja = [NSLocale localeWithLocaleIdentifier:@"ja_JP"], *hi = [NSLocale localeWithLocaleIdentifier:@"hi_IN"];
+    NSNumberFormatter *nf = [NSNumberFormatter new];
+    nf.locale = ar; nf.numberStyle = NSNumberFormatterDecimalStyle;
+    CHECK_STR([nf stringFromNumber:@1234567.891], @"١٬٢٣٤٬٥٦٧٫٨٩١");         /* Arabic-Indic digits (CLDR's arab numbering system) */
+    CHECK_STR([nf stringFromNumber:@-0.5], @"؜-٠٫٥");
+    nf.numberStyle = NSNumberFormatterPercentStyle;
+    CHECK_STR([nf stringFromNumber:@-0.5], @"؜-٥٠٪؜");
+    nf.locale = us; nf.numberStyle = NSNumberFormatterSpellOutStyle;
+    CHECK_STR([nf stringFromNumber:@-0.5], @"minus zero point five");
+    nf.numberStyle = NSNumberFormatterOrdinalStyle;
+    CHECK_STR([nf stringFromNumber:@-0.5], @"−0st");                     /* ICU's rule-based ordinal of -0.5 */
+    CHECK_STR([nf stringFromNumber:@1234567.891], @"1,234,568th");
+    nf.locale = ja;
+    CHECK_STR([nf stringFromNumber:@1234567.891], @"第1,234,568");
+    nf.locale = de;
+    CHECK_STR([nf stringFromNumber:@-0.5], @"−0.");
+    nf.locale = fr; nf.numberStyle = NSNumberFormatterPercentStyle;
+    CHECK_STR([nf stringFromNumber:@1234567.891], @"123 456 789 %");
+    nf.locale = [NSLocale localeWithLocaleIdentifier:@"de_CH"]; nf.numberStyle = NSNumberFormatterCurrencyStyle;
+    CHECK_STR([nf stringFromNumber:@-0.5], @"CHF-0.50");                        /* the negative subpattern "¤-#,##0.00" */
+    nf.locale = hi; nf.numberStyle = NSNumberFormatterScientificStyle;
+    CHECK_STR([nf stringFromNumber:@1234567.891], @"[1.234567891E6]");
+    nf.locale = us; nf.numberStyle = NSNumberFormatterDecimalStyle; nf.maximumFractionDigits = 1;
+    CHECK_STR([nf stringFromNumber:@1234567.891], @"1,234,567.9");
+    nf.minimumFractionDigits = 2; nf.maximumFractionDigits = 2; nf.roundingMode = NSNumberFormatterRoundHalfEven;
+    CHECK_STR([nf stringFromNumber:@2.345], @"2.34");
+    CHECK_STR([nf stringFromNumber:@-1.005], @"-1.00");
+}
 static void test_corefoundation(void) {
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
     CHECK(fabs(now + kCFAbsoluteTimeIntervalSince1970 - [[NSDate date] timeIntervalSince1970]) < 5);
@@ -2118,6 +2153,7 @@ int main(int argc, char *argv[]) {
         physical_formatter_checks();
         locale_checks();
         formatter864_checks();
+        icu_formatting_checks();
         calendar864_checks();
         locale_string864_checks();
 

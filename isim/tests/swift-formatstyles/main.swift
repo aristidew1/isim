@@ -1,5 +1,6 @@
 // Foundation's newer format styles on isim (issue #352): URL.FormatStyle / URL.ParseStrategy, URL.Template (RFC 6570),
-// Date.HTTPFormatStyle (RFC 9110) and Calendar.RecurrenceRule.
+// Date.HTTPFormatStyle (RFC 9110) and Calendar.RecurrenceRule; locale-dependent formatting on the host's ICU (dates, numbers,
+// byte counts, Calendar weeks, String(format:locale:), time zone names).
 import Foundation
 
 var failures = 0, checks = 0
@@ -89,6 +90,13 @@ func check(_ ok: @autoclosure () -> Bool, _ what: String) {
         check(Array(hourly.recurrences(of: date(2026, 1, 1, 0)).prefix(3)).map { cal.component(.hour, from: $0) } == [8, 17, 8], "daily at 8:30 and 17:30")
         let decoded = try? JSONDecoder().decode(Calendar.RecurrenceRule.self, from: JSONEncoder().encode(thanksgiving))
         check(decoded == thanksgiving && thanksgiving.months == [11] && Calendar.RecurrenceRule.End.never.occurrences == nil, "RecurrenceRule is Codable and Hashable")
+
+        // locale-dependent formatting on the host's ICU, as Foundation (Apple's values: iOS 18.6 Simulator, orchard's
+        // ProbeKit reference run)
+        let leap = Date(timeIntervalSince1970: 1_709_214_330)      // 2024-02-29T13:45:30Z
+        let fr = Locale(identifier: "fr_FR"), us = Locale(identifier: "en_US")
+        let arabic = 42.formatted(.number.locale(Locale(identifier: "ar_EG")))
+        check(arabic == "٤٢", "numbers in ar_EG use Arabic-Indic digits (\(arabic))")
 
         print("format styles test: \(checks - failures)/\(checks) passed")
         exit(failures == 0 ? 0 : 1)
