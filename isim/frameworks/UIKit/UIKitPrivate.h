@@ -424,6 +424,9 @@ void isim_ui_timeline_capture_end(void);
 - (CGFloat)_isim_searchBarHeight;
 - (NSArray<UIBarButtonItem *> *)_isim_toolbarItemsWithSearch:(NSArray<UIBarButtonItem *> *)items;   /* iOS 26 toolbar search */
 @end
+@interface UINavigationController (IsimBarTop)
+- (CGFloat)_isim_barTop;                            /* where its bar starts: below the status bar (UINavigation.m) */
+@end
 @interface UISearchBar ()
 @property (nonatomic) BOOL _isim_inNavigationBar;
 @property (nonatomic) BOOL _isim_integrated;          /* an integrated placement: a compact field (glass capsule on iOS 26) */

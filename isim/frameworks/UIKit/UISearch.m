@@ -441,8 +441,9 @@ FWD(BOOL, enablesReturnKeyAutomatically, setEnablesReturnKeyAutomatically)
     } else if (spot == SEARCH_FIELD_TRAILING || spot == SEARCH_FIELD_CENTERED) {
         barTop = CGRectGetMaxY([nav.navigationBar convertRect:nav.navigationBar.bounds toView:stage]);   /* stays in the bar row */
     } else if (inNav && _hidesNavigationBarDuringPresentation) {
-        /* the navigation bar goes away; the search bar moves to the top in its own chrome */
+        /* the navigation bar goes away; the search bar takes its place below the status bar, in its own chrome */
         _hidNavBar = !nav.navigationBarHidden;
+        safeTop = [nav _isim_barTop];
         _chrome = [[UIView alloc] initWithFrame:CGRectMake(0, 0, sb.size.width, safeTop + 52)];
         _chrome.backgroundColor = UIColor.systemBackgroundColor;
         _chrome.autoresizingMask = UIViewAutoresizingFlexibleWidth;

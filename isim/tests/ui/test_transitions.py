@@ -57,7 +57,8 @@ def test_iphone(launch, ios, device_data):
     app.wait_tap_id("demo-popover")
     app.wait_log(r"isim: popover shown, arrow up")
     app.wait_log(r"Pop appeared")
-    app.wait_view(r"__IsimPopoverView \([0-9.]+ 2[0-9][0-9]; 260 x 213\) id=isim-popover")   # anchored with an arrow
+    # anchored with an arrow (the anchor sits under the navigation bar, whose bottom is UIKit's 100.33: a third of a point)
+    app.wait_view(r"__IsimPopoverView \([0-9.]+ 2[0-9][0-9](\.[0-9]+)?; 260 x 213\) id=isim-popover")
     app.tap(200, 800)
     app.wait_log(r"popover dismissed by tapping outside")
     app.wait_tap_id("demo-popsheet")

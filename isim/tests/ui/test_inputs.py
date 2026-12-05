@@ -85,10 +85,13 @@ def test_inputs(launch, device_data):
     app.wait_tap_id("search-field")
     app.type("Ar")
     app.wait_log(r"search 'Ar' active true: 2 results")
-    app.wait_view(r'UISearchBar \(0 62; 402 x 52\) id=search-bar text="Ar" \(editing\) cancel')   # filters
+    # filters; the active search bar takes the navigation bar's place below the status bar (y 56.33 on the iPhone 16 Pro)
+    app.wait_view(r'UISearchBar \(0 56.3333; 402 x 52\) id=search-bar text="Ar" \(editing\) cancel')
     app.tap_id("search-cancel")
     app.wait_log(r"search cancelled")
     app.wait_log(r"search '' active false: 20 results")
-    app.wait_view(r"UINavigationBar \(0 0; 402 x 210\) id=nav-bar")      # cancel restores the navigation bar
+    # cancel restores the navigation bar: below the status bar, the title row, the large title and the search field
+    # (44 + 52 + 52; UIKit: y 56.33, measured on iOS 18.6 with 44 / 96)
+    app.wait_view(r"UINavigationBar \(0 56.3333; 402 x 148\) id=nav-bar")
     assert app.has(r"appearance: nav tint #FF9500, switch #AF52DE"), "UIAppearance proxies"
     assert app.quit() == 0
