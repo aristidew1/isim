@@ -132,6 +132,8 @@ FOUNDATION_EXPORT void dispatch_barrier_sync_f(dispatch_queue_t queue, void *con
 FOUNDATION_EXPORT void dispatch_async_and_wait_f(dispatch_queue_t queue, void *context, dispatch_function_t work);
 FOUNDATION_EXPORT void dispatch_barrier_async_and_wait_f(dispatch_queue_t queue, void *context, dispatch_function_t work);
 FOUNDATION_EXPORT void dispatch_after_f(dispatch_time_t when, dispatch_queue_t queue, void *context, dispatch_function_t work);
+/* the queue argument of dispatch_apply that lets the system choose (iOS 11+); isim runs the iterations in order */
+#define DISPATCH_APPLY_AUTO ((dispatch_queue_t _Nullable)0)
 FOUNDATION_EXPORT void dispatch_apply_f(size_t iterations, dispatch_queue_t queue, void *context, void (*work)(void *, size_t));
 FOUNDATION_EXPORT void dispatch_once_f(dispatch_once_t *predicate, void *context, dispatch_function_t function);
 FOUNDATION_EXPORT dispatch_time_t dispatch_time(dispatch_time_t when, int64_t delta);
