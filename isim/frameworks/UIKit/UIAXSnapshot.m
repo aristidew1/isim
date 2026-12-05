@@ -169,7 +169,7 @@ void isim_ui_write_ax_snapshot(const char *path) {
     NSMutableString *out = [NSMutableString string];
     [out appendFormat:@"0\tapplication\t0\t0\t%g\t%g\t%@\t%@\t\t\te%@%@\t%ld\n", screen.size.width, screen.size.height,
         esc(b.bundleIdentifier), esc(name), app.applicationState == UIApplicationStateActive ? @"h" : @"",
-        app.applicationState == UIApplicationStateBackground ? @"b" : @"", (long)UIDevice.currentDevice.orientation];
+        app.applicationState == UIApplicationStateBackground ? @"b" : @"", (long)isim_ui_device_orientation()];   /* the real one: UIDevice's is 0 until notifications are on */
     (void)d;
     NSArray *ws = [app.windows sortedArrayUsingComparator:^NSComparisonResult(UIWindow *a, UIWindow *c) {
         return a.windowLevel < c.windowLevel ? NSOrderedAscending : a.windowLevel > c.windowLevel ? NSOrderedDescending : NSOrderedSame; }];

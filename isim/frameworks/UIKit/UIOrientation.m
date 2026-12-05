@@ -21,8 +21,13 @@ static UIDeviceOrientation current_device_orientation(void) {
     return device_orientation;
 }
 
+/* the device's real orientation, for isim's own use (XCUIDevice reads it through the accessibility snapshot) */
+UIDeviceOrientation isim_ui_device_orientation(void) { return current_device_orientation(); }
+
 @implementation UIDevice (UIDeviceOrientationNotifications)
-- (UIDeviceOrientation)orientation { return current_device_orientation(); }
+/* like iOS: unknown (0) unless orientation notifications are being generated ("The value of this property always
+   returns 0 unless orientation notifications have been enabled by calling beginGeneratingDeviceOrientationNotifications") */
+- (UIDeviceOrientation)orientation { return generating > 0 ? current_device_orientation() : UIDeviceOrientationUnknown; }
 - (BOOL)isGeneratingDeviceOrientationNotifications { return generating > 0; }
 - (void)beginGeneratingDeviceOrientationNotifications { generating++; }
 - (void)endGeneratingDeviceOrientationNotifications { if (generating > 0) generating--; }
@@ -275,7 +280,8 @@ void isim_ui_screen_changed(void) {
 void isim_ui_device_orientation_changed(int o) {
     if (o > 0 && (UIDeviceOrientation)o != current_device_orientation()) {
         device_orientation = (UIDeviceOrientation)o;
-        [NSNotificationCenter.defaultCenter postNotificationName:UIDeviceOrientationDidChangeNotification object:UIDevice.currentDevice];
+        if (generating > 0)                 /* sent only while notifications are being generated, as on iOS */
+            [NSNotificationCenter.defaultCenter postNotificationName:UIDeviceOrientationDidChangeNotification object:UIDevice.currentDevice];
     }
     UIViewController *top = top_controller();
     if (top && !top.shouldAutorotate && o > 0) return;
