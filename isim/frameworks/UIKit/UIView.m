@@ -306,6 +306,11 @@ static char kContentScale;
         _translatesAutoresizingMaskIntoConstraints = YES; _layer = [[[self class] layerClass] new]; [_layer _isim_setOwnerView:self]; _needsLayout = YES;
         if ([_layer isKindOfClass:[__IsimViewLayer class]]) ((__IsimViewLayer *)_layer)->_isim_view = self;
         _layoutMargins = UIEdgeInsetsMake(8, 8, 8, 8); _clearsContextBeforeDrawing = YES; _multipleTouchEnabled = NO;
+        _opaque = YES;                                   /* "The default value of this property is true" (UIView.isOpaque) */
+        /* iOS 18: a view's layer rounds its corners with the continuous curve unless told otherwise (measured on iOS 18.6:
+           UIView().layer.cornerCurve is .continuous; CALayer's own default stays .circular, as documented). Later versions
+           are assumed to keep it; iOS 17 is not measured and keeps circular. */
+        if (isim_ui_os_major() >= 18) _layer.cornerCurve = kCACornerCurveContinuous;
         _transform = CGAffineTransformIdentity;
         _hug[0] = _hug[1] = UILayoutPriorityDefaultLow; _resist[0] = _resist[1] = UILayoutPriorityDefaultHigh;
     }
