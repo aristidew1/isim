@@ -1423,6 +1423,16 @@ static void icu_formatting_checks(void) {
     nf.minimumFractionDigits = 2; nf.maximumFractionDigits = 2; nf.roundingMode = NSNumberFormatterRoundHalfEven;
     CHECK_STR([nf stringFromNumber:@2.345], @"2.34");
     CHECK_STR([nf stringFromNumber:@-1.005], @"-1.00");
+    /* date styles: ICU's patterns and CLDR's zone names for every locale */
+    NSDate *leap = [NSDate dateWithTimeIntervalSince1970:1709214330];            /* 2024-02-29 13:45:30 UTC */
+    NSDateFormatter *df = [NSDateFormatter new];
+    df.timeZone = [NSTimeZone timeZoneWithName:@"America/New_York"];
+    df.locale = us; df.dateStyle = NSDateFormatterFullStyle; df.timeStyle = NSDateFormatterFullStyle;
+    CHECK_STR([df stringFromDate:leap], @"Thursday, February 29, 2024 at 8:45:30 AM Eastern Standard Time");
+    df.locale = de; df.dateStyle = NSDateFormatterLongStyle; df.timeStyle = NSDateFormatterLongStyle;
+    CHECK_STR([df stringFromDate:leap], @"29. Februar 2024 um 08:45:30 GMT-5");
+    df.locale = [NSLocale localeWithLocaleIdentifier:@"en_GB"]; df.dateStyle = NSDateFormatterFullStyle; df.timeStyle = NSDateFormatterFullStyle;
+    CHECK_STR([df stringFromDate:leap], @"Thursday, 29 February 2024 at 08:45:30 Eastern Standard Time");
 }
 static void test_corefoundation(void) {
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();

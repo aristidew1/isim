@@ -903,8 +903,9 @@ NSString *isim_format_date(NSDate *date, NSString *fmt, NSLocale *locale, NSTime
     return out;
 }
 
-/* The ICU locale for formatting dates in a locale and calendar, or nil when the built-in tables cover them
- * (a built-in region and language, Gregorian or ISO 8601). */
+/* The ICU locale for formatting dates in a locale and calendar: every locale when the host has ICU, since Apple's
+ * DateFormatter is ICU's (CFDateFormatter opens udat with the locale, its keywords and the formatter's calendar);
+ * nil without ICU (the built-in tables). Keywords other than the calendar ("ar_EG@numbers=latn") are kept. */
 NSString *isim_icu_date_locale(NSLocale *locale, NSString *calendarID) {
     if (!isim_icu_on()) return nil;
     NSString *ident = isim_locale_ident(locale);
