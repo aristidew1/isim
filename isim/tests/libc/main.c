@@ -1,5 +1,7 @@
 // The C library and POSIX headers apps and packages compile against (issue #220): one check per header. Prints
 // PASS/FAIL per check, then "libc test: N/M passed"; the exit code is the number of failures.
+#define _REENTRANT   /* math.h declares lgamma_r and friends for reentrant code, as Apple's does */
+#include <math.h>
 #include <dispatch/dispatch.h>
 #include <arpa/inet.h>
 #include <errno.h>
@@ -319,6 +321,16 @@ static void test_notify(void) {
     notify_cancel(check_token); notify_cancel(fd_token);
 }
 
+static void test_lgamma_r(void) {
+    int sign = 0;
+    double g = lgamma_r(-0.5, &sign);                    /* gamma(-0.5) = -2 sqrt(pi) */
+    CHECK(fabs(g - log(2 * sqrt(M_PI))) < 1e-12 && sign == -1);
+    float gf = lgammaf_r(5.0f, &sign);                   /* gamma(5) = 24 */
+    CHECK(fabsf(gf - logf(24.0f)) < 1e-5f && sign == 1);
+    long double gl = lgammal_r(0.5L, &sign);             /* gamma(1/2) = sqrt(pi) */
+    CHECK(fabsl(gl - 0.5L * logl(3.14159265358979323846264338327950288L)) < 1e-15L && sign == 1);
+}
+
 int main(void) {
     snprintf(tmpdir, sizeof tmpdir, "%s", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
     size_t l = strlen(tmpdir); if (l > 1 && tmpdir[l - 1] == '/') tmpdir[l - 1] = 0;
@@ -335,6 +347,7 @@ int main(void) {
     test_activity();
     test_posix();
     test_notify();
+    test_lgamma_r();
     printf("libc test: %d/%d passed\n", checks - failures, checks);
     return failures;
 }
