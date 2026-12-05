@@ -33,6 +33,17 @@ func numberNameChecks() {
     check(NSDecimalNumber(value: Int8(-12)).stringValue == "-12" && NSDecimalNumber(value: UInt16(65000)).stringValue == "65000", "NSDecimalNumber(value:) is exact for every integer type")
 }
 
+/// Locale-aware String(format:locale:) (Apple's values, measured on iOS 18.6: orchard's ObjCMix probe format.locale),
+/// Scanner.scanDecimal(_:), and NSStringFromCGRect / CGPoint as NSCoder.string(for:)
+func formatScannerChecks() {
+    let fr = Locale(identifier: "fr_FR"), de = Locale(identifier: "de_DE")
+    check(String(format: "%.2f", locale: fr, 1234.5) == "1\u{202F}234,50" && String(format: "%.2f", locale: de, 1234.5) == "1.234,50", "String(format:locale:) uses the locale's separators")
+    check(String(format: "%d", locale: fr, 1234567) == "1\u{202F}234\u{202F}567" && String(format: "%.1f", locale: nil, 1234.5) == "1234.5", "String(format:locale:) groups integers; nil locale: C formatting")
+    var dec = Decimal()
+    check(Scanner(string: "12.345000 x").scanDecimal(&dec) && dec == Decimal(string: "12.345"), "Scanner.scanDecimal(_:)")
+    check(NSCoder.string(for: CGRect(x: 0, y: 0, width: 1, height: 2)) == "{{0, 0}, {1, 2}}" && NSCoder.string(for: CGPoint(x: 3, y: 4)) == "{3, 4}", "NSCoder.string(for:) (NSStringFromCGRect / CGPoint)")
+}
+
 /// CoreFoundation from Swift (CFURL, CFLocale, CFPreferences: managed like Apple's) and String.applyingTransform
 /// Swift collection literals for Foundation classes (Apple's overlay: NSArray / NSOrderedSet ExpressibleByArrayLiteral,
 /// NSDictionary ExpressibleByDictionaryLiteral) and ListFormatter's Swift name, string(from:)
@@ -1118,6 +1129,7 @@ func lockingChecks() {
         localeChecks()
         literalAndNameChecks()
         numberNameChecks()
+        formatScannerChecks()
         physicalFormatterChecks(); coreFoundationChecks()
         xmlParserChecks()
         urlProtocolChecks()

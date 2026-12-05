@@ -77,6 +77,13 @@ extension Scanner {
     var v: Float = 0
     return (representation == .hexadecimal ? scanHexFloat(&v) : scanFloat(&v)) ? v : nil
   }
+  @available(iOS, introduced: 2.0, deprecated: 13.0)
+  public func scanDecimal(_ dcm: UnsafeMutablePointer<Decimal>?) -> Bool {
+    var d = NSDecimal()
+    guard __scanDecimal(&d) else { return false }
+    dcm?.pointee = Decimal(_nsDecimal: d)
+    return true
+  }
   public func scanDecimal() -> Decimal? {
     _isim_scanNumberString(true).flatMap { Decimal(string: $0) }
   }

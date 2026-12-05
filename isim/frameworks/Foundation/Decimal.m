@@ -479,6 +479,22 @@ static NSDecimalNumber *finish(NSDecimal r, NSCalculationError err, SEL op, NSDe
 - (instancetype)initWithCoder:(NSCoder *)c { return [self initWithRoundingMode:[c decodeIntegerForKey:@"mode"] scale:(short)[c decodeIntegerForKey:@"scale"] raiseOnExactness:NO raiseOnOverflow:YES raiseOnUnderflow:YES raiseOnDivideByZero:YES]; }
 @end
 
+/* ---------------- -[NSScanner scanDecimal:] ---------------- */
+@implementation NSScanner (NSDecimalNumberScanning)
+/* the next number (sign, digits, the locale's decimal separator, an exponent) as a decimal, compacted */
+- (BOOL)scanDecimal:(NSDecimal *)dcm {
+    NSString *s = [self _isim_scanNumberString:YES];
+    if (!s) return NO;
+    if (dcm) {
+        NSDecimal d = {0};
+        if (!parse_decimal(s, nil, &d)) { d._length = 0; d._isNegative = 1; }
+        NSDecimalCompact(&d);
+        *dcm = d;
+    }
+    return YES;
+}
+@end
+
 /* ---------------- NSNumber decimalValue ---------------- */
 @implementation NSNumber (NSDecimalNumberExtensions)
 /* integers exactly; doubles through their shortest round-tripping digits (%.17g trimmed), as on iOS */

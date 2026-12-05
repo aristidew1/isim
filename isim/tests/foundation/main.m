@@ -47,6 +47,57 @@ static int deallocs;
 - (NSNumber *)doubled:(NSNumber *)n { return @(n.integerValue * 2); }
 - (BOOL)isNamed:(NSString *)n { return [self.name isEqualToString:n]; }
 @end
+/* ObjCMix's Foundation gaps (orchard): Apple's values measured on iOS 18.6 (Xcode 26.3) */
+static void objcmix_checks(void) {
+    CHECK([[[NSNumber alloc] initWithChar:-5] intValue] == -5 && [[[NSNumber alloc] initWithUnsignedChar:250] unsignedCharValue] == 250 &&
+          [[[NSNumber alloc] initWithShort:-300] shortValue] == -300 && [[[NSNumber alloc] initWithUnsignedShort:65000] unsignedShortValue] == 65000 &&
+          [[[NSNumber alloc] initWithUnsignedInt:4000000000u] unsignedIntValue] == 4000000000u && [[[NSNumber alloc] initWithLong:-7] longValue] == -7 &&
+          [[[NSNumber alloc] initWithUnsignedLong:9] unsignedLongValue] == 9);
+    NSLocale *fr = [NSLocale localeWithLocaleIdentifier:@"fr_FR"], *de = [NSLocale localeWithLocaleIdentifier:@"de_DE"];
+    CHECK(([[[NSString alloc] initWithFormat:@"%.2f" locale:fr, 1234.5] isEqualToString:@"1\u202f234,50"] &&
+           [[[NSString alloc] initWithFormat:@"%.2f" locale:de, 1234.5] isEqualToString:@"1.234,50"]));
+    CHECK(([[[NSString alloc] initWithFormat:@"%@" locale:fr, @1234.5] isEqualToString:@"1\u202f234,5"] &&
+           [[[NSString alloc] initWithFormat:@"%d" locale:fr, 1234567] isEqualToString:@"1\u202f234\u202f567"] &&
+           [[[NSString alloc] initWithFormat:@"%.1f" locale:nil, 1234.5] isEqualToString:@"1234.5"]));
+    CHECK(([[[NSString alloc] initWithFormat:@"%x" locale:de, 0x1234] isEqualToString:@"1234"] &&
+           [[[NSString alloc] initWithFormat:@"%d" locale:[NSLocale localeWithLocaleIdentifier:@"en_IN"], 1234567] isEqualToString:@"12,34,567"] &&
+           [[[NSString alloc] initWithFormat:@"%d %d" locale:[NSLocale localeWithLocaleIdentifier:@"es_ES"], 1234, 12345] isEqualToString:@"1234 12.345"]));
+    NSScanner *sc = [NSScanner scannerWithString:@"12.345000 x"];
+    NSDecimal d;
+    CHECK([sc scanDecimal:&d] && [NSDecimalString(&d, nil) isEqualToString:@"12.345"] && sc.scanLocation == 9 && ![sc scanDecimal:&d]);
+    /* the standard sets on the Unicode General Category, over every plane */
+    CHECK([[NSCharacterSet letterCharacterSet] characterIsMember:0x4E2D] && ![[NSCharacterSet letterCharacterSet] characterIsMember:'5'] &&
+          [[NSCharacterSet decimalDigitCharacterSet] characterIsMember:0x0663] && ![[NSCharacterSet decimalDigitCharacterSet] characterIsMember:0x00B2] &&
+          [[NSCharacterSet whitespaceCharacterSet] characterIsMember:0x00A0] && ![[NSCharacterSet whitespaceCharacterSet] characterIsMember:'\n']);
+    CHECK([[NSCharacterSet symbolCharacterSet] longCharacterIsMember:0x1F600] && [[NSCharacterSet symbolCharacterSet] characterIsMember:'+'] &&
+          ![[NSCharacterSet punctuationCharacterSet] characterIsMember:'+'] && ![[NSCharacterSet alphanumericCharacterSet] characterIsMember:'_'] &&
+          [[NSCharacterSet uppercaseLetterCharacterSet] characterIsMember:0x01C5] && [[NSCharacterSet capitalizedLetterCharacterSet] characterIsMember:0x01C5] &&
+          [[NSCharacterSet letterCharacterSet] longCharacterIsMember:0x1D400] && [[NSCharacterSet nonBaseCharacterSet] characterIsMember:0x0301] &&
+          [[NSCharacterSet decomposableCharacterSet] characterIsMember:0x00E9] && [[NSCharacterSet decomposableCharacterSet] characterIsMember:0xAC00] &&
+          ![[NSCharacterSet decomposableCharacterSet] characterIsMember:'e'] && [[NSCharacterSet illegalCharacterSet] longCharacterIsMember:0x10FFFF] &&
+          [[NSCharacterSet controlCharacterSet] characterIsMember:0x200B] && [[NSCharacterSet newlineCharacterSet] characterIsMember:0x2028]);
+    NSMutableCharacterSet *hex = [NSMutableCharacterSet characterSetWithRange:NSMakeRange('0', 10)];
+    [hex addCharactersInString:@"ABCDEF"]; [hex removeCharactersInString:@"9"];
+    CHECK([hex isKindOfClass:[NSMutableCharacterSet class]] && [hex characterIsMember:'C'] && ![hex characterIsMember:'9'] &&
+          [[NSMutableCharacterSet letterCharacterSet] isKindOfClass:[NSMutableCharacterSet class]] && [NSCharacterSet letterCharacterSet] == [NSCharacterSet letterCharacterSet]);
+    [hex formIntersectionWithCharacterSet:[NSCharacterSet decimalDigitCharacterSet]]; [hex addCharactersInRange:NSMakeRange(0x1F600, 2)]; [hex invert];
+    CHECK(![hex characterIsMember:'1'] && [hex characterIsMember:'A'] && ![hex longCharacterIsMember:0x1F601] && [hex longCharacterIsMember:0x1F602]);
+    CHECK([[NSCharacterSet alphanumericCharacterSet] isSupersetOfSet:[NSCharacterSet decimalDigitCharacterSet]] &&
+          ![[NSCharacterSet decimalDigitCharacterSet] isSupersetOfSet:[NSCharacterSet alphanumericCharacterSet]] &&
+          [[NSCharacterSet symbolCharacterSet] hasMemberInPlane:1] && ![[NSCharacterSet decimalDigitCharacterSet] hasMemberInPlane:2]);
+    NSCharacterSet *emoji = [NSCharacterSet characterSetWithCharactersInString:@"a\U0001F600"];
+    NSData *bits = emoji.bitmapRepresentation;
+    NSCharacterSet *back = [NSCharacterSet characterSetWithBitmapRepresentation:bits];
+    CHECK(bits.length == 8192 + 8193 && ((const uint8_t *)bits.bytes)[8192] == 1 && [back characterIsMember:'a'] && [back longCharacterIsMember:0x1F600] &&
+          ![back characterIsMember:'b'] && [emoji.invertedSet characterIsMember:'b']);
+    NSString *mixed = @"ab\U0001F600c";
+    CHECK((NSEqualRanges([mixed rangeOfCharacterFromSet:[NSCharacterSet symbolCharacterSet]], NSMakeRange(2, 2)) &&
+           NSEqualRanges([mixed rangeOfCharacterFromSet:emoji options:NSBackwardsSearch], NSMakeRange(2, 2)) &&
+           [[@"\U0001F600x\U0001F600" stringByTrimmingCharactersInSet:emoji] isEqualToString:@"x"] &&
+           [[mixed componentsSeparatedByCharactersInSet:emoji] isEqualToArray:@[@"", @"b", @"c"]]));
+    CHECK([NSFilePathErrorKey isEqualToString:@"NSFilePath"]);
+}
+
 static void collection_checks(void) {
     // NSDecimalNumber: exact arithmetic, rounding behaviors, exceptions, NSDecimal C API
     NSDecimalNumber *a = [NSDecimalNumber decimalNumberWithString:@"0.1"], *b = [NSDecimalNumber decimalNumberWithString:@"0.2"];
@@ -2122,6 +2173,7 @@ int main(int argc, char *argv[]) {
         locale_string864_checks();
 
         collection_checks();
+        objcmix_checks();
 
         testEnvironmentStable();
         NSLog(@"foundation test: %d/%d passed", checks - failures, checks);
