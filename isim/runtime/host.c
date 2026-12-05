@@ -1267,6 +1267,12 @@ static int plist_string(const char *xml, const char *key, char *out, size_t n) {
     memcpy(out, p, l); out[l] = 0; return 1;
 }
 static void load_clock_prefs(void);
+/* A fixed status-bar time, like `xcrun simctl status_bar override --time 9:41`: ISIM_STATUS_TIME is shown as given,
+   whatever the clock says (screenshots for comparisons, App Store images). */
+static void status_time_override(char *clock, size_t n) {
+    const char *fixed = getenv("ISIM_STATUS_TIME");
+    if (fixed && *fixed) snprintf(clock, n, "%s", fixed);
+}
 ISIM_GUEST_ABI int isim_icu_date_format(const char *, const char *, const char *, double, char *, int);
 ISIM_GUEST_ABI int isim_icu_date_pattern(const char *, const char *, int, int, char *, int);
 /* the date in the locale of Settings > General > Language & Region (AppleLocale): the best pattern for an ICU skeleton,
@@ -1369,6 +1375,7 @@ static void draw_classic_status_bar(int style, const double *fg) {
         char clock[16];
         if (clock_prefs.hour24) snprintf(clock, sizeof clock, "%02d:%02d", tm.tm_hour, tm.tm_min);
         else snprintf(clock, sizeof clock, "%d:%02d %s", tm.tm_hour % 12 ? tm.tm_hour % 12 : 12, tm.tm_min, tm.tm_hour < 12 ? "AM" : "PM");
+        status_time_override(clock, sizeof clock);
         double cw, ch; isim_text_measure(clock, 12, 0.3, 0, 0, 1, &cw, &ch);
         isim_text_draw(clock, dev.width / 2 - cw / 2, cy - ch / 2, 0, 12, 0.3, 0, 0, 1, fg);
     }
@@ -1394,6 +1401,7 @@ static void draw_strip_status_bar(int style, const double *fg) {
         char clock[16];
         if (clock_prefs.hour24) snprintf(clock, sizeof clock, "%02d:%02d", tm.tm_hour, tm.tm_min);
         else snprintf(clock, sizeof clock, "%d:%02d", tm.tm_hour % 12 ? tm.tm_hour % 12 : 12, tm.tm_min);
+        status_time_override(clock, sizeof clock);
         double cw, ch; isim_text_measure(clock, 17, 0.3, 0, 0, 1, &cw, &ch);
         isim_text_draw(clock, cx - cw / 2, y - ch / 2, 0, 17, 0.3, 0, 0, 1, fg);
     }
@@ -1437,6 +1445,7 @@ static void draw_status_bar(int style, const double *fg) {
         if (clock_prefs.hour24) snprintf(left, sizeof left, "%02d:%02d", tm.tm_hour, tm.tm_min);
         else snprintf(left, sizeof left, "%d:%02d%s", tm.tm_hour % 12 ? tm.tm_hour % 12 : 12, tm.tm_min,
                       pad ? (tm.tm_hour < 12 ? " AM" : " PM") : "");   /* iPadOS keeps AM / PM; iPhones drop it */
+        status_time_override(left, sizeof left);
         if (pad) {                         /* "9:41 AM  Mon Jun 10": short weekday, short month, day, in the locale */
             sys_date_string(&tm, "EEEMMMd", 1, date, sizeof date);
             lsize = 14;

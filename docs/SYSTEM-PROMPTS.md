@@ -13,6 +13,7 @@ should always use their own `ISIM_DATA`.
 | `ISIM_DEVICE=iphone17` | the device preset, like `--device`; it must be able to run the version (see [IOS-VERSIONS.md](IOS-VERSIONS.md)) |
 | `ISIM_ICON_STYLE=light\|dark\|tinted\|clear` | Home Screen icon appearance (iOS 18+; `clear` iOS 26+); `ISIM_ICON_TINT=#RRGGBB` for tinted |
 | `ISIM_LOCK_TIME=H:MM` | a fixed Lock Screen clock (screenshots) |
+| `ISIM_STATUS_TIME=9:41` | a fixed status-bar time, shown as given, like `xcrun simctl status_bar override --time` (screenshots that do not depend on the clock) |
 | `ISIM_BATTERY="LEVEL [unplugged\|charging\|full]"` | the simulated battery for `UIDevice.batteryLevel` / `batteryState` (default `"1 full"`) |
 | `ISIM_OBJC_AUDIT=1` | before `main`, print the Objective-C selectors the app (and its embedded frameworks) reference that no loaded class implements: the gaps a binary SDK may hit as "unrecognized selector" |
 | `ISIM_BUILD_VERBOSE=1` | `isim build` prints the compiler and linker command lines it runs |
