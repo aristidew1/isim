@@ -240,7 +240,27 @@ open class ModelContext: ObservableObject, Observable {
             store.committed(by: self)
             return
         }
-        for m in try fetch(FetchDescriptor<T>(predicate: predicate)) { delete(m) }
+        let doomed = try fetch(FetchDescriptor<T>(predicate: predicate))
+        if store is _SQLStore { try checkBatchDelete(_ModelInfo.of(T.self), doomed) }
+        for m in doomed { delete(m) }
+    }
+
+    /// The default store deletes in a batch as iOS's does (Core Data's SQLite store, delete rules as SQL triggers): a
+    /// nullify rule whose inverse is mandatory (a non-optional relationship) fails the whole delete, before anything is
+    /// deleted, with NSPersistentStoreSaveConflictsError (134050): "Constraint trigger violation: Batch delete failed due
+    /// to mandatory OTO nullify inverse on Stop/trip" (measured on iOS 18.6: Stop.trip: Trip?, inverse Trip.stops: [Stop];
+    /// "MTM" names a many-to-many). Relationships of the deleted models that are not set do not take part.
+    private func checkBatchDelete(_ info: _ModelInfo, _ doomed: [some PersistentModel]) throws {
+        for (i, p) in info.properties.enumerated() where p.target != nil && (p.relationship?.deleteRule ?? .nullify) == .nullify {
+            guard let inv = info.inverse(i) else { continue }
+            let back = inv.info.properties[inv.index]
+            // the inverse kinds iOS's message is known for: a to-many inverse of a to-one (OTO) or of a to-many (MTM)
+            guard back.toMany, !_isOptional(back.valueType), doomed.contains(where: { !_store($0).objects(i).isEmpty }) else { continue }
+            let reason = "Constraint trigger violation: Batch delete failed due to mandatory \(p.toMany ? "MTM" : "OTO") nullify inverse on \(info.entity)/\(p.name)"
+            throw NSError(domain: NSCocoaErrorDomain, code: 134050,   // NSPersistentStoreSaveConflictsError
+                          userInfo: [NSLocalizedFailureReasonErrorKey: reason, "NSExceptionOmitCallstacks": true,
+                                     "_NSCoreDataOptimisticLockingFailureConflictsKey": [] as NSArray])
+        }
     }
 
     /// a slot's value as text, to tell which properties a save changes

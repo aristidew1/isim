@@ -1,9 +1,9 @@
 """SwiftData persistence (HelloSwiftData): the first launch seeds the on-disk store (relationships set from either side
 keep their inverses; @Attribute(.unique) and #Unique inserts update the stored model); after a relaunch the models come
 back from the store with their attributes and relationships, a second context's save reaches the main context, a
-`deny` delete fails the save and rolls back, a `cascade` delete takes the trip's stops and nullifies the traveler's
-side. The @Query list refreshes when a model's property changes, and the change is saved (autosave) for the next
-launch."""
+`deny` delete fails the save and rolls back, a batch delete that would nullify a mandatory inverse fails, a `cascade`
+delete takes the trip's stops and nullifies the traveler's side. The @Query list refreshes when a model's property
+changes, and the change is saved (autosave) for the next launch."""
 
 
 def test_swiftdata(launch, device_data):
@@ -26,6 +26,9 @@ def test_swiftdata(launch, device_data):
     app.wait_log(r"sd2 other context: inserted=1 main sees=true")
     app.wait_log(r"sd2 deny: SwiftDataError\(modelValidationFailure\) still=true")
     app.wait_log(r"sd2 rollback: ana=Ana Silva trips=\[\"Lisbon\"\] changes=false")
+    # a batch delete that would nullify Trip.stops (non-optional) fails as on iOS 18.6, deleting nothing
+    app.wait_log(r"sd2 batch delete: NSCocoaErrorDomain 134050 Constraint trigger violation: Batch delete failed due to mandatory "
+                 r"OTO nullify inverse on Stop/trip stops=3")
     app.wait_log(r"sd2 cascade: stops=2 bo\.trips=\[\] trips=Lisbon\[.*\] Oslo\[leisure 500NOK tags= note=- stops= by=-\]")
     # a model actor adds and renames trips off the main thread; the list follows (#300)
     app.wait_log(r"sd2 actor: background stored")

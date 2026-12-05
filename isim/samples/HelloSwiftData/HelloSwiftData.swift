@@ -1,6 +1,7 @@
 // Sample: SwiftData persistence on isim — models in the on-disk store (Application Support/default.store) that
 // survive a relaunch: attributes (Codable structs, enums, arrays, optionals, dates), relationships with inverses
-// (named and inferred), delete rules (cascade, nullify, deny), @Attribute(.unique) and #Unique upserts, #Index,
+// (named and inferred), delete rules (cascade, nullify, deny; a batch delete(model:where:) that would nullify a
+// mandatory inverse fails), @Attribute(.unique) and #Unique upserts, #Index,
 // @Transient, a second ModelContext on the same store, rollback, the didSave notification, and an @Query list that
 // refreshes when a model's property changes; a model actor's saves (HelloSwiftDataNotes.swift, with the schema
 // migration), and history, a custom data store and observers (HelloSwiftDataHistory.swift). The first launch seeds the
@@ -111,6 +112,15 @@ let epoch = Date(timeIntervalSince1970: 1_800_000_000)
         log("deny: \(error) still=\(c.hasChanges)")
         c.rollback()
         log("rollback: ana=\(ana.name) trips=\(ana.trips.map(\.name)) changes=\(c.hasChanges)")
+    }
+    // delete(model:where:) deletes in a batch, as iOS's store does: nullifying a mandatory inverse (Trip.stops is a
+    // non-optional [Stop]) fails the whole delete with NSPersistentStoreSaveConflictsError (measured on iOS 18.6)
+    do {
+        try c.delete(model: Stop.self, where: #Predicate { $0.place == "Alfama" })
+        log("batch delete: deleted?!")
+    } catch {
+        let e = error as NSError
+        log("batch delete: \(e.domain) \(e.code) \(e.localizedFailureReason ?? "-") stops=\((try? c.fetchCount(FetchDescriptor<Stop>())) ?? -1)")
     }
     // cascade: the trip's stops go with it; nullify: Bo's trips lose it
     guard let tokyo = try! c.fetch(FetchDescriptor<Trip>(predicate: #Predicate { $0.name == "Tokyo" })).first, let bo = tokyo.traveler else {
