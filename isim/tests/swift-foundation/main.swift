@@ -30,7 +30,8 @@ func literalAndNameChecks() {
     check(URL(string: "https://example.com/a b")?.absoluteString == "https://example.com/a%20b" &&
           URL(string: "https://example.com/a b", encodingInvalidCharacters: false) == nil &&
           URL(string: "https://example.com/a%20b")?.absoluteString == "https://example.com/a%20b" &&
-          URL(string: "c d", relativeTo: URL(string: "https://example.com/x/"))?.absoluteString == "https://example.com/x/c%20d",
+          URL(string: "c d", relativeTo: URL(string: "https://example.com/x/"))?.absoluteString == "https://example.com/x/c%20d" &&
+          URL(string: "https://exa mple.com/") == nil,
           "URL(string:) encodes invalid characters (\(URL(string: "https://example.com/a b")?.absoluteString ?? "nil"))")
 }
 

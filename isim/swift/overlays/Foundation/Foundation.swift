@@ -316,13 +316,21 @@ public struct URL: Hashable, @unchecked Sendable, CustomStringConvertible {
   /// invalid characters instead of failing (`URL(string: "https://example.com/a b")` is `.../a%20b`), as Apple
   /// documents for init(string:); `URL(string:encodingInvalidCharacters: false)` keeps the strict check.
   public init?(string: String) {
-    guard let u = NSURL(string: string) ?? NSURL(string: URLComponents._encodeInvalid(string)) else { return nil }
+    if let u = NSURL(string: string) { _ns = u; return }
+    guard let u = NSURL(string: URLComponents._encodeInvalid(string)), URL._hostKept(string, u) else { return nil }
     _ns = u
   }
   public init?(string: String, relativeTo base: URL?) {
-    guard let u = NSURL(string: string, relativeTo: base) ?? NSURL(string: URLComponents._encodeInvalid(string), relativeTo: base)
-    else { return nil }
+    if let u = NSURL(string: string, relativeTo: base) { _ns = u; return }
+    guard let u = NSURL(string: URLComponents._encodeInvalid(string), relativeTo: base), URL._hostKept(string, u) else { return nil }
     _ns = u
+  }
+  /// Encoding invalid characters never applies to the host: Apple's URL(string:) returns nil for
+  /// "https://exa mple.com/" (orchard reference run, Xcode 26.3) while it encodes "https://example.com/a b".
+  /// (Apple IDNA-encodes a non-ASCII host; isim returns nil for one: not implemented.)
+  static func _hostKept(_ original: String, _ u: NSURL) -> Bool {
+    guard let h = u.host, h.contains("%") else { return true }
+    return original.contains(h)
   }
   /// The strict parse (`encodingInvalidCharacters: false`): nil for a string that is not a valid URL.
   init?(_strict string: String) { guard let u = NSURL(string: string) else { return nil }; _ns = u }
