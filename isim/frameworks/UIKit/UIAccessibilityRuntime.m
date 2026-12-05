@@ -79,6 +79,48 @@ static NSString *settings_category(void) {
 }
 NSString *isim_ui_content_size_category(void) { return settings_category(); }
 CGFloat isim_ui_content_size_multiplier(void) { return body_sizes[category_index(settings_category())] / 17.0; }
+static NSString *category_or_settings(NSString *c) {
+    return !c.length || [c isEqualToString:UIContentSizeCategoryUnspecified] || ![categories() containsObject:c] ? settings_category() : c;
+}
+CGFloat isim_ui_content_size_multiplier_for(NSString *category) { return body_sizes[category_index(category_or_settings(category))] / 17.0; }
+/* iOS's Dynamic Type sizes (Human Interface Guidelines, Typography > Specifications, iOS / iPadOS): each text style's
+   point size and leading (line spacing) in each content size category, xSmall ... xxxLarge then AX1 ... AX5. The
+   weights are Regular, Headline's Semibold. */
+static const struct { double size, leading; } dynamic_type[12][11] = {
+    /*            largeTitle  title1    title2    title3    headline  body      callout   subhead   footnote  caption1  caption2 */
+    /* xS   */ { { 31, 38 }, { 25, 31 }, { 19, 24 }, { 17, 22 }, { 14, 19 }, { 14, 19 }, { 13, 18 }, { 12, 16 }, { 12, 16 }, { 11, 13 }, { 11, 13 } },
+    /* S    */ { { 32, 39 }, { 26, 32 }, { 20, 25 }, { 18, 23 }, { 15, 20 }, { 15, 20 }, { 14, 19 }, { 13, 18 }, { 12, 16 }, { 11, 13 }, { 11, 13 } },
+    /* M    */ { { 33, 40 }, { 27, 33 }, { 21, 26 }, { 19, 24 }, { 16, 21 }, { 16, 21 }, { 15, 20 }, { 14, 19 }, { 12, 16 }, { 11, 13 }, { 11, 13 } },
+    /* L    */ { { 34, 41 }, { 28, 34 }, { 22, 28 }, { 20, 25 }, { 17, 22 }, { 17, 22 }, { 16, 21 }, { 15, 20 }, { 13, 18 }, { 12, 16 }, { 11, 13 } },
+    /* XL   */ { { 36, 43 }, { 30, 37 }, { 24, 30 }, { 22, 28 }, { 19, 24 }, { 19, 24 }, { 18, 23 }, { 17, 22 }, { 15, 20 }, { 14, 19 }, { 13, 18 } },
+    /* XXL  */ { { 38, 46 }, { 32, 39 }, { 26, 32 }, { 24, 30 }, { 21, 26 }, { 21, 26 }, { 20, 25 }, { 19, 24 }, { 17, 22 }, { 16, 21 }, { 15, 20 } },
+    /* XXXL */ { { 40, 48 }, { 34, 41 }, { 28, 34 }, { 26, 32 }, { 23, 29 }, { 23, 29 }, { 22, 28 }, { 21, 28 }, { 19, 24 }, { 18, 23 }, { 17, 22 } },
+    /* AX1  */ { { 44, 52 }, { 38, 46 }, { 34, 41 }, { 31, 38 }, { 28, 34 }, { 28, 34 }, { 26, 32 }, { 25, 31 }, { 23, 29 }, { 22, 28 }, { 20, 25 } },
+    /* AX2  */ { { 48, 57 }, { 43, 51 }, { 39, 47 }, { 37, 44 }, { 33, 40 }, { 33, 40 }, { 32, 39 }, { 30, 37 }, { 27, 33 }, { 26, 32 }, { 24, 30 } },
+    /* AX3  */ { { 52, 61 }, { 48, 57 }, { 44, 52 }, { 43, 51 }, { 40, 48 }, { 40, 48 }, { 38, 46 }, { 36, 43 }, { 33, 40 }, { 32, 39 }, { 29, 35 } },
+    /* AX4  */ { { 56, 66 }, { 53, 62 }, { 50, 59 }, { 49, 58 }, { 47, 56 }, { 47, 56 }, { 44, 52 }, { 42, 50 }, { 38, 46 }, { 37, 44 }, { 34, 41 } },
+    /* AX5  */ { { 60, 70 }, { 58, 68 }, { 56, 66 }, { 55, 65 }, { 53, 62 }, { 53, 62 }, { 51, 60 }, { 49, 58 }, { 44, 52 }, { 43, 51 }, { 40, 48 } },
+};
+static NSInteger text_style_index(NSString *style) {
+    static NSArray *styles;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        styles = @[UIFontTextStyleLargeTitle, UIFontTextStyleTitle1, UIFontTextStyleTitle2, UIFontTextStyleTitle3, UIFontTextStyleHeadline, UIFontTextStyleBody,
+                   UIFontTextStyleCallout, UIFontTextStyleSubheadline, UIFontTextStyleFootnote, UIFontTextStyleCaption1, UIFontTextStyleCaption2];
+    });
+    NSUInteger i = style ? [styles indexOfObject:style] : NSNotFound;
+    return i == NSNotFound ? -1 : (NSInteger)i;
+}
+/* a text style's size and line spacing in a category (nil or unspecified: Settings' category); NO for a style the
+   table does not have (the extra large titles) */
+BOOL isim_ui_text_style_metrics(NSString *style, NSString *category, CGFloat *size, CGFloat *lineSpacing) {
+    NSInteger s = text_style_index(style);
+    if (s < 0) return NO;
+    NSInteger c = category_index(category_or_settings(category));
+    if (size) *size = dynamic_type[c][s].size;
+    if (lineSpacing) *lineSpacing = dynamic_type[c][s].leading;
+    return YES;
+}
 /* readableContentGuide's maximum width per category: iOS's widths for the standard categories; the accessibility
    categories scale the Large width with the body text size (adapted) */
 CGFloat isim_ui_readable_width(NSString *category) {
@@ -122,12 +164,8 @@ NSString *isim_ui_font_text_style(UIFont *f) { return font_style(f); }
 @end
 @implementation UIFont (UIContentSizeCategory)
 + (UIFont *)preferredFontForTextStyle:(UIFontTextStyle)style compatibleWithTraitCollection:(UITraitCollection *)t {
-    UIFont *f = [self preferredFontForTextStyle:style];
-    NSString *c = t ? t.preferredContentSizeCategory : nil;
-    if (!c || [c isEqualToString:UIContentSizeCategoryUnspecified] || [c isEqualToString:settings_category()]) return f;
-    UIFont *g = [f fontWithSize:round(f.pointSize / isim_ui_content_size_multiplier() * body_sizes[category_index(c)] / 17.0)];
-    isim_ui_font_set_text_style(g, style);
-    return g;
+    extern UIFont *isim_ui_preferred_font(NSString *style, NSString *category);
+    return isim_ui_preferred_font(style, t ? t.preferredContentSizeCategory : nil);
 }
 @end
 static char k_adjusts;
@@ -140,7 +178,24 @@ static char k_adjusts;
 + (UIFontMetrics *)defaultMetrics { return [[self alloc] initForTextStyle:UIFontTextStyleBody]; }
 + (instancetype)metricsForTextStyle:(UIFontTextStyle)s { return [[self alloc] initForTextStyle:s]; }
 - (instancetype)initForTextStyle:(UIFontTextStyle)s { if ((self = [super init])) _style = [s copy] ?: UIFontTextStyleBody; return self; }
-- (CGFloat)_factorFor:(NSString *)c { if ([c isEqualToString:UIContentSizeCategoryUnspecified]) c = nil; return body_sizes[category_index(c ?: settings_category())] / 17.0; }
+/* fonts scale like the text style's point size; other values (heights, spacing) like its line spacing, rounded to
+   pixels (iOS: the body style's 10 at accessibility XXXL is 28.333 = 10 * 62 / 22 on a 3x screen, not 31.18 = 10 * 53 / 17) */
+- (CGFloat)_factorFor:(NSString *)c {
+    CGFloat s0, s1;
+    if (!isim_ui_text_style_metrics(_style, UIContentSizeCategoryLarge, &s0, NULL) || !isim_ui_text_style_metrics(_style, c, &s1, NULL))
+        return isim_ui_content_size_multiplier_for(c);
+    return s1 / s0;
+}
+- (CGFloat)_valueFactorFor:(NSString *)c {
+    CGFloat l0, l1;
+    if (!isim_ui_text_style_metrics(_style, UIContentSizeCategoryLarge, NULL, &l0) || !isim_ui_text_style_metrics(_style, c, NULL, &l1))
+        return isim_ui_content_size_multiplier_for(c);
+    return l1 / l0;
+}
+static CGFloat round_to_pixels(CGFloat v, UITraitCollection *t) {
+    CGFloat scale = t.displayScale > 0 ? t.displayScale : UIScreen.mainScreen.scale;
+    return scale > 0 ? round(v * scale) / scale : v;
+}
 - (UIFont *)scaledFontForFont:(UIFont *)f { return [self scaledFontForFont:f maximumPointSize:0]; }
 - (UIFont *)scaledFontForFont:(UIFont *)f maximumPointSize:(CGFloat)max {
     CGFloat s = round(f.pointSize * [self _factorFor:nil]);
@@ -153,8 +208,10 @@ static char k_adjusts;
 - (UIFont *)scaledFontForFont:(UIFont *)f compatibleWithTraitCollection:(UITraitCollection *)t {
     return [f fontWithSize:round(f.pointSize * [self _factorFor:t.preferredContentSizeCategory])];
 }
-- (CGFloat)scaledValueForValue:(CGFloat)v { return v * [self _factorFor:nil]; }
-- (CGFloat)scaledValueForValue:(CGFloat)v compatibleWithTraitCollection:(UITraitCollection *)t { return v * [self _factorFor:t.preferredContentSizeCategory]; }
+- (CGFloat)scaledValueForValue:(CGFloat)v { return round_to_pixels(v * [self _valueFactorFor:nil], nil); }
+- (CGFloat)scaledValueForValue:(CGFloat)v compatibleWithTraitCollection:(UITraitCollection *)t {
+    return round_to_pixels(v * [self _valueFactorFor:t.preferredContentSizeCategory], t);
+}
 @end
 /* a font for the current category: the same text style, or the same UIFontMetrics scaling of its base font */
 static UIFont *refreshed_font(UIFont *f) {

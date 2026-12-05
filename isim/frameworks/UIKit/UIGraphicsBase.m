@@ -284,7 +284,21 @@ void isim_ui_register_app_fonts(void) {
     });
 }
 
-@implementation UIFont { CGFloat _size, _weight; BOOL _mono, _italic, _tabular; NSString *_name, *_family, *_design; }
+/* San Francisco's metrics, in 2048ths of an em (facts of the font design, as iOS's UIFont reports them: the body style's
+   ascender 16.1865234375 = 17 * 1950 / 2048). The ascender, descender and cap height are the same at every size,
+   weight and in SF Mono; the x-height follows the optical size (text sizes up to 17 pt, display sizes from 28 pt, in
+   between as measured at 20 and 22 pt) and grows with the weight (semibold: +15 units at 17 pt); SF Mono's is 1083. */
+static const double SF_EM = 2048, SF_ASCENDER = 1950, SF_DESCENDER = -494, SF_CAP_HEIGHT = 1443;
+static double sf_x_height(CGFloat size, CGFloat weight, BOOL mono) {
+    if (mono) return 1083;
+    static const double opsz[][2] = { { 17, 1078 }, { 20, 1069 }, { 22, 1058 }, { 28, 1040 } };
+    const int n = sizeof opsz / sizeof *opsz;
+    double x = size <= opsz[0][0] ? opsz[0][1] : opsz[n - 1][1];
+    for (int i = 0; i + 1 < n; i++)
+        if (size > opsz[i][0] && size <= opsz[i + 1][0]) x = opsz[i][1] + (opsz[i + 1][1] - opsz[i][1]) * (size - opsz[i][0]) / (opsz[i + 1][0] - opsz[i][0]);
+    return round(x + 50 * weight);
+}
+@implementation UIFont { CGFloat _size, _weight, _leadingEm; BOOL _mono, _italic, _tabular; NSString *_name, *_family, *_design; }
 + (UIFont *)_size:(CGFloat)s weight:(CGFloat)w mono:(BOOL)m name:(NSString *)n {
     UIFont *f = [UIFont new]; f->_size = s; f->_weight = w; f->_mono = m; f->_name = n; return f;
 }
@@ -401,16 +415,19 @@ static BOOL ios_builtin_family(NSString *name, BOOL *mono) {
     for (NSString *f in isim_ui_app_font_families()) [s addObject:f];
     return [s.array sortedArrayUsingSelector:@selector(caseInsensitiveCompare:)];
 }
-+ (UIFont *)preferredFontForTextStyle:(UIFontTextStyle)style {
-    NSDictionary *sizes = @{ UIFontTextStyleLargeTitle: @34, UIFontTextStyleTitle1: @28, UIFontTextStyleTitle2: @22, UIFontTextStyleTitle3: @20,
-                             UIFontTextStyleHeadline: @17, UIFontTextStyleBody: @17, UIFontTextStyleCallout: @16, UIFontTextStyleSubheadline: @15,
-                             UIFontTextStyleFootnote: @13, UIFontTextStyleCaption1: @12, UIFontTextStyleCaption2: @11,
-                             UIFontTextStyleExtraLargeTitle: @48, UIFontTextStyleExtraLargeTitle2: @40 };
-    extern CGFloat isim_ui_content_size_multiplier(void);    /* Dynamic Type (UIAccessibilityRuntime.m) */
++ (UIFont *)preferredFontForTextStyle:(UIFontTextStyle)style { return isim_ui_preferred_font(style, nil); }
+/* the font of a text style in a content size category (nil: Settings' category): the point size and line spacing of
+   iOS's Dynamic Type table (UIAccessibilityRuntime.m); the font's leading is that line spacing less its line height */
+UIFont *isim_ui_preferred_font(NSString *style, NSString *category) {
+    extern BOOL isim_ui_text_style_metrics(NSString *style, NSString *category, CGFloat *size, CGFloat *lineSpacing);
+    extern CGFloat isim_ui_content_size_multiplier_for(NSString *category);
     extern void isim_ui_font_set_text_style(UIFont *f, NSString *style);
-    CGFloat s = round(([sizes[style] doubleValue] ?: 17) * isim_ui_content_size_multiplier());
+    CGFloat s = 17, spacing = 0;
     BOOL xl = [style isEqualToString:UIFontTextStyleExtraLargeTitle] || [style isEqualToString:UIFontTextStyleExtraLargeTitle2];
-    UIFont *f = [self systemFontOfSize:s weight:xl ? UIFontWeightBold : [style isEqualToString:UIFontTextStyleHeadline] ? UIFontWeightSemibold : UIFontWeightRegular];
+    if (!isim_ui_text_style_metrics(style, category, &s, &spacing))       /* the extra large titles: not in iOS's table */
+        s = round((xl ? ([style isEqualToString:UIFontTextStyleExtraLargeTitle] ? 48 : 40) : 17) * isim_ui_content_size_multiplier_for(category));
+    UIFont *f = [UIFont systemFontOfSize:s weight:xl ? UIFontWeightBold : [style isEqualToString:UIFontTextStyleHeadline] ? UIFontWeightSemibold : UIFontWeightRegular];
+    if (spacing > 0) f->_leadingEm = spacing / s - (SF_ASCENDER - SF_DESCENDER) / SF_EM;    /* per em, as Core Text keeps it */
     isim_ui_font_set_text_style(f, style);
     return f;
 }
@@ -421,7 +438,7 @@ static BOOL ios_builtin_family(NSString *name, BOOL *mono) {
 - (UIFont *)fontWithSize:(CGFloat)s { UIFont *f = [self _isim_copy]; f->_size = s; return f; }
 - (UIFont *)_isim_copy {
     UIFont *f = [UIFont _size:_size weight:_weight mono:_mono name:_name];
-    f->_family = _family; f->_italic = _italic; f->_tabular = _tabular; f->_design = _design;
+    f->_family = _family; f->_italic = _italic; f->_tabular = _tabular; f->_design = _design; f->_leadingEm = _leadingEm;
     return f;
 }
 /* a variant of this font (UIFontDescriptor): weight, italic, monospaced, tabular digits, design */
@@ -450,12 +467,15 @@ static BOOL ios_builtin_family(NSString *name, BOOL *mono) {
 }
 - (NSString *)fontName { return _name; }
 - (CGFloat)pointSize { return _size; }
-- (CGFloat)ascender { return _size * 0.952; }
-- (CGFloat)descender { return -_size * 0.241; }
-- (CGFloat)capHeight { return _size * 0.705; }
-- (CGFloat)xHeight { return _size * 0.528; }
-- (CGFloat)lineHeight { return ceil(_size * 1.193 * 2) / 2; }
-- (CGFloat)leading { return 0; }
+/* San Francisco's metrics scaled to the size (the system font, and the iOS faces it draws); the line height is the
+   ascender less the descender (no line gap), the leading a text style's line spacing less that (0 for other fonts),
+   kept per em */
+- (CGFloat)ascender { return _size * SF_ASCENDER / SF_EM; }
+- (CGFloat)descender { return _size * SF_DESCENDER / SF_EM; }
+- (CGFloat)capHeight { return _size * SF_CAP_HEIGHT / SF_EM; }
+- (CGFloat)xHeight { return _size * sf_x_height(_size, _weight, _mono) / SF_EM; }
+- (CGFloat)lineHeight { return _size * (SF_ASCENDER - SF_DESCENDER) / SF_EM; }
+- (CGFloat)leading { return _leadingEm * _size; }
 - (CGFloat)_isim_weight { return _weight; }
 - (BOOL)_isim_mono { return _mono; }
 - (int)_isim_style { return (_mono ? 1 : 0) | (_italic ? 2 : 0) | (_tabular ? 4 : 0); }
