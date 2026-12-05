@@ -998,8 +998,12 @@ static BOOL al_solve_once(UIView *root, NSArray<UIView *> *views) {
         if (v == root || v->_translatesAutoresizingMaskIntoConstraints) continue;
         UIView *sup = v->_superview; int *x = v->_alVars, *p = sup->_alVars;
         #define PX(val) (round((val) * scale) / scale)
+        /* sizes in whole pixels (the edges' pixel difference): a view at y 499.33 that is 40 pt tall is exactly 40 tall,
+           not 539.33 - 499.33 = 40.00000000000006 */
+        #define PXLEN(a, b) ((round((b) * scale) - round((a) * scale)) / scale)
         double l = cw_value(s, x[0]) - cw_value(s, p[0]) + al_bo(sup).x, t = cw_value(s, x[1]) - cw_value(s, p[1]) + al_bo(sup).y;
-        CGRect f = CGRectMake(PX(l), PX(t), PX(cw_value(s, x[0]) + cw_value(s, x[2])) - PX(cw_value(s, x[0])), PX(cw_value(s, x[1]) + cw_value(s, x[3])) - PX(cw_value(s, x[1])));
+        CGRect f = CGRectMake(PX(l), PX(t), PXLEN(cw_value(s, x[0]), cw_value(s, x[0]) + cw_value(s, x[2])), PXLEN(cw_value(s, x[1]), cw_value(s, x[1]) + cw_value(s, x[3])));
+        #undef PXLEN
         #undef PX
         if (f.size.width < 0) f.size.width = 0;
         if (f.size.height < 0) f.size.height = 0;
