@@ -65,7 +65,7 @@ struct rt_class {
     struct method_list_t **cat_lists; int ncat, catcap;
     struct protocol_list_t **cat_protos; int ncatp;
     void **cat_props; int ncatprops;           /* categories' instance property lists (class_getProperty) */
-    IMP cxx_destruct;
+    IMP cxx_construct, cxx_destruct;           /* clang's C++ ivar constructor / destructor (-fobjc-call-cxx-cdtors) */
     int swift_inited;                          /* RO_HAS_SWIFT_INITIALIZER: the Swift metadata initializer ran */
 };
 
@@ -194,7 +194,7 @@ static IMP lookup_nofail(Class cls, SEL sel) {
 
 /* ================= +initialize ================= */
 static SEL s_initialize, s_load, s_alloc, s_init, s_new, s_retain, s_release, s_autorelease, s_dealloc,
-           s_class, s_isKindOfClass, s_respondsToSelector, s_copy, s_mutableCopy, s_cxx_destruct;
+           s_class, s_isKindOfClass, s_respondsToSelector, s_copy, s_mutableCopy, s_cxx_construct, s_cxx_destruct;
 static void slide_ivars(Class c);
 /* A Swift class whose metadata is completed at run time (resilient layout: library evolution) carries its Swift
  * metadata initializer after its class_ro_t (RO_HAS_SWIFT_INITIALIZER). Swift runs it through the class's metadata
@@ -433,6 +433,7 @@ static void realize(Class c) {
     intern_method_list(ro_of(c->isa)->base_methods);
     if (c->isa->superclass && !c->isa->superclass->rt) rt_attach(c->isa->superclass, c->isa->superclass); /* root meta -> root class */
     c->rt->cxx_destruct = find_in_list(ro_of(c)->base_methods, s_cxx_destruct);
+    c->rt->cxx_construct = find_in_list(ro_of(c)->base_methods, s_cxx_construct);
     c->rt->realized = c->isa->rt->realized = 1;
     const char *name = class_name_of(c);
     if (name) { *strmap_slot(&classes, name, 1) = c; classify_block_storage(c, name); }
@@ -551,7 +552,7 @@ static void rt_init_once(void) {
     s_release = sel_intern("release"); s_autorelease = sel_intern("autorelease"); s_dealloc = sel_intern("dealloc");
     s_class = sel_intern("class"); s_isKindOfClass = sel_intern("isKindOfClass:");
     s_respondsToSelector = sel_intern("respondsToSelector:"); s_copy = sel_intern("copy");
-    s_mutableCopy = sel_intern("mutableCopy"); s_cxx_destruct = sel_intern(".cxx_destruct");
+    s_mutableCopy = sel_intern("mutableCopy"); s_cxx_destruct = sel_intern(".cxx_destruct"); s_cxx_construct = sel_intern(".cxx_construct");
     protocol_class_init();
 }
 
@@ -1069,7 +1070,8 @@ struct rt_method **class_copyMethodList(Class c, unsigned int *outCount) {
 ptrdiff_t ivar_getOffset(struct ivar_t *v) { return v && v->offset ? *v->offset : 0; }
 const char *ivar_getName(struct ivar_t *v) { return v ? v->name : NULL; }
 const char *ivar_getTypeEncoding(struct ivar_t *v) { return v ? v->type : NULL; }
-id objc_constructInstance(Class c, void *bytes) { if (!c || !bytes) return NULL; id o = bytes; o->isa = c; return o; }
+static id cxx_construct(id o, Class c);
+id objc_constructInstance(Class c, void *bytes) { if (!c || !bytes) return NULL; id o = bytes; o->isa = c; return cxx_construct(o, c); }
 int object_isClass(id o) { return o && o->isa && is_meta(o->isa); }
 
 /* Swift registers runtime-instantiated classes (generic/resilient class metadata) through this. */
@@ -1249,10 +1251,23 @@ void *objc_destructInstance(id o) {
     return o;
 }
 id object_dispose(id o) { if (o) { objc_destructInstance(o); free(o); } return NULL; }
+/* The C++ instance variables' constructors, superclasses first (Apple's runtime does this in class_createInstance and
+ * objc_constructInstance). A constructor that returns nil fails the object: the superclasses' parts are destroyed. */
+static id cxx_construct(id o, Class c) {
+    if (!c) return o;
+    if (!cxx_construct(o, c->superclass)) return NULL;
+    if (c->rt && c->rt->cxx_construct && !((id (*)(id, SEL))c->rt->cxx_construct)(o, s_cxx_construct)) {
+        for (Class s = c->superclass; s; s = s->superclass)
+            if (s->rt && s->rt->cxx_destruct) ((void (*)(id, SEL))s->rt->cxx_destruct)(o, s_cxx_destruct);
+        return NULL;
+    }
+    return o;
+}
 id class_createInstance(Class c, size_t extra) {
     if (!c) return NULL;
     id o = calloc(1, ro_of(c)->instance_size + extra);
     o->isa = c;
+    if (!cxx_construct(o, c)) { free(o); return NULL; }
     return o;
 }
 

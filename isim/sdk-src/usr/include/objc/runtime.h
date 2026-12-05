@@ -22,6 +22,7 @@ typedef OBJC_ENUM(uintptr_t, objc_AssociationPolicy) {
     OBJC_ASSOCIATION_RETAIN = 01401, OBJC_ASSOCIATION_COPY = 01403
 };
 OBJC_EXPORT void objc_setAssociatedObject(id _Nonnull object, const void * _Nonnull key, id _Nullable value, objc_AssociationPolicy policy);
+OBJC_EXPORT void objc_removeAssociatedObjects(id _Nonnull object);
 OBJC_EXPORT const char * _Nullable class_getImageName(Class _Nullable cls);
 OBJC_EXPORT Class _Nullable objc_getRequiredClass(const char * _Nonnull name);
 OBJC_EXPORT Class _Nonnull * _Nullable objc_copyClassList(unsigned int * _Nullable outCount);

@@ -269,6 +269,33 @@ static void testMixed() {
     CHECK(which == "app failed");
 }
 
+/* an Objective-C class with C++ instance variables: the runtime runs their constructors when it creates the object
+   (clang's .cxx_construct) and their destructors when it is freed (.cxx_destruct), superclass ones too */
+static std::vector<std::string> tracer;
+struct Tracked {
+    std::string name;
+    explicit Tracked(const char *n = "box") : name(n) { tracer.push_back("ctor:" + name); }
+    ~Tracked() { tracer.push_back("dtor:" + name); }
+};
+@interface IvarBase : NSObject { @public Tracked base; std::vector<int> numbers; }
+@end
+@implementation IvarBase
+@end
+@interface IvarHolder : IvarBase { @public Tracked own; }
+@end
+@implementation IvarHolder
+@end
+static void testCxxIvars() {
+    tracer.clear();
+    @autoreleasepool {
+        IvarHolder *h = [IvarHolder new];
+        h->numbers.push_back(7);
+        CHECK(tracer.size() == 2 && h->base.name == "box" && h->own.name == "box" && h->numbers.size() == 1);
+        h = nil;
+    }
+    CHECK((tracer == std::vector<std::string>{ "ctor:box", "ctor:box", "dtor:box", "dtor:box" }));
+}
+
 static void uncaught() {
     printf("throwing\n"); fflush(stdout);
     thrower(2);
@@ -283,6 +310,7 @@ int main(int argc, char **argv) {
         testExceptionPtr();
         testThreads();
         testMixed();
+        testCxxIvars();
         NSLog(@"C++ exceptions test: %d/%d passed", checks - failures, checks);
     }
     return failures;

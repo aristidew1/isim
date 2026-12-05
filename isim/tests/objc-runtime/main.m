@@ -596,6 +596,18 @@ static void testDynamicClasses(void) {
         CHECK(weakToken != nil);                                                    // kept alive by the association
     }
     CHECK(weakToken == nil && tokenDeallocs == 1);                                  // released with its owner
+    __weak NSObject *removedValue;
+    @autoreleasepool {                                                              // objc_removeAssociatedObjects (objc/runtime.h)
+        Counter *owner = [Counter new];
+        NSObject *value = [NSObject new];
+        removedValue = value;
+        objc_setAssociatedObject(owner, &kRetained, value, OBJC_ASSOCIATION_RETAIN);
+        objc_setAssociatedObject(owner, &kCopied, @"two", OBJC_ASSOCIATION_COPY_NONATOMIC);
+        value = nil;
+        objc_removeAssociatedObjects(owner);
+        CHECK(objc_getAssociatedObject(owner, &kRetained) == nil && objc_getAssociatedObject(owner, &kCopied) == nil);
+    }
+    CHECK(removedValue == nil);                                                     // the removed association released its value
 
     // object_setIvar follows the ivar's ARC memory management
     Holder *holder = [Holder new];
