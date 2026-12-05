@@ -85,6 +85,11 @@ func containerChecks() {
         check(FileManager.default.fileExists(atPath: home + "/" + file), "data of the old layout moved to the container (\(file))")
     }
     print("container data=\(home) bundle=\(bundle)")
+    check(env["SIMULATOR_ARCHS"] == "x86_64", "SIMULATOR_ARCHS (\(env["SIMULATOR_ARCHS"] ?? "unset"))")
+    check(env["SIMULATOR_LEGACY_ASSET_SUFFIX"] == (env["ISIM_DEVICE"]?.hasPrefix("ipad") == true ? "ipad" : "iphone"),
+          "SIMULATOR_LEGACY_ASSET_SUFFIX (\(env["SIMULATOR_LEGACY_ASSET_SUFFIX"] ?? "unset"))")
+    let boot = env["SIMULATOR_BOOT_TIME"].flatMap(Double.init) ?? 0, now = Date().timeIntervalSince1970
+    check(boot > now - 600 && boot <= now + 1, "SIMULATOR_BOOT_TIME (\(env["SIMULATOR_BOOT_TIME"] ?? "unset"))")
 }
 
 @main

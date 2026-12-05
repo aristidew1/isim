@@ -35,6 +35,13 @@ as DeviceKit read it to tell the simulator from a device and to name the model):
 | `SIMULATOR_HOST_HOME` | the host user's home |
 | `SIMULATOR_MAINSCREEN_WIDTH`, `_HEIGHT`, `_SCALE` | the screen in pixels and its scale |
 | `SIMULATOR_VERSION_INFO` | `CoreSimulator isim - Device: … - Runtime: iOS … - DeviceType: …` |
+| `SIMULATOR_ARCHS` | `x86_64`: the architecture isim's simulator runs |
+| `SIMULATOR_BOOT_TIME` | when the device booted, in seconds since 1970 (`isim boot`; the run itself for an app run alone) |
+| `SIMULATOR_LEGACY_ASSET_SUFFIX` | `iphone` or `ipad`: the device family's `~iphone` / `~ipad` resource suffix |
+
+The Simulator's other `SIMULATOR_*` variables name CoreSimulator's own files and builds (audio settings, capabilities,
+framebuffer and HID frameworks, log folder, `SIMULATOR_RUNTIME_BUILD_VERSION`, …); isim has none of them and leaves them
+unset rather than invent values.
 
 ### App containers
 

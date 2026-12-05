@@ -308,6 +308,9 @@ static void simulator_env(int di, const char *version) {
     char udid[64], v[300], dir[1024];
     isim_device_udid(udid, sizeof udid);
     const struct isim_device *d = &devices[di].d;
+    setenv("SIMULATOR_ARCHS", "x86_64", 1);                             /* the architecture isim's simulator runs */
+    snprintf(v, sizeof v, "%lld", (long long)time(NULL)); setenv("SIMULATOR_BOOT_TIME", v, 1);   /* the device boots now */
+    setenv("SIMULATOR_LEGACY_ASSET_SUFFIX", strncmp(devices[di].id, "ipad", 4) ? "iphone" : "ipad", 1);   /* ~iphone / ~ipad */
     setenv("SIMULATOR_MODEL_IDENTIFIER", model, 1);
     setenv("SIMULATOR_DEVICE_NAME", d->name, 1);
     setenv("SIMULATOR_RUNTIME_VERSION", version, 1);
