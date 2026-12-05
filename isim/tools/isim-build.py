@@ -19,8 +19,9 @@ What it does per target (dependencies first, also across the projects of a works
     loaded through @rpath), static libraries (.a) and static frameworks, dynamic libraries, resource bundles,
     and unit-test / UI-test bundles (.xctest; run them with `isim test`)
   * compiles Swift sources with `isim swiftc` (whole-module) and C/ObjC/C++ sources with `isim cc`;
-    mixed targets: bridging headers (SWIFT_OBJC_BRIDGING_HEADER), the generated <Module>-Swift.h header,
-    frameworks import their own ObjC headers (umbrella header) into Swift
+    mixed targets: bridging headers (SWIFT_OBJC_BRIDGING_HEADER), the generated <Module>-Swift.h header (every Swift
+    target, in DerivedSources or SWIFT_OBJC_INTERFACE_HEADER_DIR; frameworks also install it in Headers), frameworks
+    import their own ObjC headers (umbrella header) into Swift
   * incremental: a compile whose command and inputs (sources, headers, imported modules, the SDK, as the compiler
     lists them) did not change since it last ran in OUTDIR is skipped; ISIM_BUILD_INCREMENTAL=0 compiles everything
   * build settings: project/target configurations, .xcconfig files (#include, $(inherited), conditional
@@ -2486,8 +2487,12 @@ class Builder:
                 if is_framework:
                     os.makedirs(os.path.dirname(mod_out), exist_ok=True)
                 cmd += ['-emit-module', '-emit-module-path', mod_out]
-            if (csrc or is_framework) and str(s.get('SWIFT_INSTALL_OBJC_HEADER', 'YES')) == 'YES':
-                swift_header = os.path.join(derived, s['SWIFT_OBJC_INTERFACE_HEADER_NAME'])
+            swift_header = self.swift_objc_header(s)
+            if swift_header:
+                # every Swift target gets its generated Objective-C header, like Xcode (swift-build's SwiftCompiler emits
+                # it whenever SWIFT_OBJC_INTERFACE_HEADER_NAME is not empty, whatever the product type);
+                # SWIFT_INSTALL_OBJC_HEADER only decides whether a framework installs it in its Headers (below)
+                os.makedirs(os.path.dirname(swift_header), exist_ok=True)
                 cmd += ['-emit-objc-header-path', swift_header]
                 if '-emit-module' not in cmd:            # else swiftc leaves a temporary <Module>-1.swiftmodule in the cwd
                     cmd += ['-emit-module', '-emit-module-path', os.path.join(objdir, module + '.swiftmodule')]
@@ -2506,6 +2511,14 @@ class Builder:
             objs.append(obj)
             if is_framework and '-emit-module' in cmd:
                 shutil.copytree(os.path.join(objdir, 'Modules'), os.path.join(path, 'Modules'), dirs_exist_ok=True)
+            if is_framework and swift_header and str(s.get('SWIFT_INSTALL_OBJC_HEADER', 'YES')) == 'YES' \
+                    and os.path.exists(swift_header):
+                # installed in the framework's public headers before its Objective-C sources compile, so they (and
+                # its consumers) import it as <Module/Module-Swift.h>, as with Xcode
+                os.makedirs(os.path.join(path, 'Headers'), exist_ok=True)
+                shutil.copy2(swift_header, os.path.join(path, 'Headers'))
+            elif is_framework:
+                swift_header = None                     # not installed: no Swift submodule in the module map
         cc_base = common_cc + ['-I', derived] + deps['cc_flags'] + [f'-D{d}' for d in defs]
         if s.get('CLANG_ENABLE_OBJC_ARC', 'YES') != 'YES':
             cc_base.append('-fno-objc-arc')
@@ -2600,9 +2613,6 @@ class Builder:
                 link_result['link'].append(path)
                 link_result['embed'].append(path)
         if is_framework:
-            if swift_header and os.path.exists(swift_header):
-                os.makedirs(os.path.join(path, 'Headers'), exist_ok=True)
-                shutil.copy2(swift_header, os.path.join(path, 'Headers'))
             if s.get('MODULEMAP_FILE'):
                 mm = s['MODULEMAP_FILE']
                 os.makedirs(os.path.join(path, 'Modules'), exist_ok=True)
@@ -2614,10 +2624,8 @@ class Builder:
                 write_if_changed(mmap, self.module_map_body(module, path, public_headers, swift_header if swift_header and os.path.exists(swift_header) else None))
                 shutil.copy2(mmap, os.path.join(path, 'Modules', 'module.modulemap'))
             link_result['swift_flags'] += ['-F', out]
-        elif kind == 'static' and swift_header and os.path.exists(swift_header):
-            inc = os.path.join(out, 'include', product_name)
-            os.makedirs(inc, exist_ok=True)
-            shutil.copy2(swift_header, inc)
+        # (a static library's generated header stays in its DerivedSources, as with Xcode: projects copy it where their
+        # Objective-C importers look, e.g. XcodeGen's "Copy Swift Objective-C Interface Header" phase with ditto)
         inc = os.path.join(out, 'include', product_name)
         if kind == 'static' and s.get('DEFINES_MODULE') == 'YES' and not swift and os.path.isdir(inc):
             # an ObjC/C static library that defines a module: a module map over its installed public headers

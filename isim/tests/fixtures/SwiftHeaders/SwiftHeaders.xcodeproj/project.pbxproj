@@ -1,0 +1,80 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		5A0000000000000000000B01 /* Greeter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000F01; };
+		5A0000000000000000000B02 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000F02; };
+		5A0000000000000000000B03 /* libSwiftLib.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000F04; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5A0000000000000000000C01 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = 5A0000000000000000000A01; proxyType = 1; remoteGlobalIDString = 5A0000000000000000000E01; remoteInfo = SwiftLib; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		5A0000000000000000000F01 /* Greeter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Greeter.swift; sourceTree = "<group>"; };
+		5A0000000000000000000F02 /* main.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = main.m; sourceTree = "<group>"; };
+		5A0000000000000000000F03 /* SwiftHeaders.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SwiftHeaders.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A0000000000000000000F04 /* libSwiftLib.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libSwiftLib.a; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		5A0000000000000000000D02 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (5A0000000000000000000B03, ); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		5A0000000000000000000600 = {isa = PBXGroup; children = (5A0000000000000000000601, 5A0000000000000000000602, 5A0000000000000000000603, ); sourceTree = "<group>"; };
+		5A0000000000000000000601 /* App */ = {isa = PBXGroup; children = (5A0000000000000000000F02, ); path = App; sourceTree = "<group>"; };
+		5A0000000000000000000602 /* SwiftLib */ = {isa = PBXGroup; children = (5A0000000000000000000F01, ); path = SwiftLib; sourceTree = "<group>"; };
+		5A0000000000000000000603 /* Products */ = {isa = PBXGroup; children = (5A0000000000000000000F03, 5A0000000000000000000F04, ); name = Products; sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5A0000000000000000000E01 /* SwiftLib */ = {isa = PBXNativeTarget; buildConfigurationList = 5A0000000000000000000702; buildPhases = (5A0000000000000000000D01, 5A0000000000000000000D04, ); buildRules = (); dependencies = (); name = SwiftLib; productName = SwiftLib; productReference = 5A0000000000000000000F04; productType = "com.apple.product-type.library.static"; };
+		5A0000000000000000000E02 /* SwiftHeaders */ = {isa = PBXNativeTarget; buildConfigurationList = 5A0000000000000000000703; buildPhases = (5A0000000000000000000D03, 5A0000000000000000000D02, 5A0000000000000000000D05, ); buildRules = (); dependencies = (5A0000000000000000000E03, ); name = SwiftHeaders; productName = SwiftHeaders; productReference = 5A0000000000000000000F03; productType = "com.apple.product-type.application"; };
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5A0000000000000000000A01 /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; }; buildConfigurationList = 5A0000000000000000000701; compatibilityVersion = "Xcode 14.0"; developmentRegion = fr; hasScannedForEncodings = 0; knownRegions = (fr, Base, ); mainGroup = 5A0000000000000000000600; productRefGroup = 5A0000000000000000000603; projectDirPath = ""; projectRoot = ""; targets = (5A0000000000000000000E02, 5A0000000000000000000E01, ); };
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5A0000000000000000000D05 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		5A0000000000000000000D04 /* Copy Swift Objective-C Interface Header */ = {isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); inputPaths = ("$(DERIVED_SOURCES_DIR)/$(SWIFT_OBJC_INTERFACE_HEADER_NAME)", ); name = "Copy Swift Objective-C Interface Header"; outputPaths = ("$(BUILT_PRODUCTS_DIR)/include/$(PRODUCT_MODULE_NAME)/$(SWIFT_OBJC_INTERFACE_HEADER_NAME)", ); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "ditto \"${SCRIPT_INPUT_FILE_0}\" \"${SCRIPT_OUTPUT_FILE_0}\"\n"; };
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5A0000000000000000000D01 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (5A0000000000000000000B01, ); runOnlyForDeploymentPostprocessing = 0; };
+		5A0000000000000000000D03 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (5A0000000000000000000B02, ); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5A0000000000000000000E03 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = 5A0000000000000000000E01; targetProxy = 5A0000000000000000000C01; };
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		5A0000000000000000000801 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; }; name = Debug; };
+		5A0000000000000000000802 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; }; name = Release; };
+		5A0000000000000000000803 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {PRODUCT_NAME = SwiftLib; SKIP_INSTALL = YES; ENABLE_USER_SCRIPT_SANDBOXING = NO; }; name = Debug; };
+		5A0000000000000000000804 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {PRODUCT_NAME = SwiftLib; SKIP_INSTALL = YES; ENABLE_USER_SCRIPT_SANDBOXING = NO; }; name = Release; };
+		5A0000000000000000000805 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {CURRENT_PROJECT_VERSION = 3; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Swift Headers"; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; MARKETING_VERSION = 1.0; PRODUCT_BUNDLE_IDENTIFIER = dev.isim.fixtures.SwiftHeaders; PRODUCT_NAME = "$(TARGET_NAME)"; }; name = Debug; };
+		5A0000000000000000000806 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {CURRENT_PROJECT_VERSION = 3; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Swift Headers"; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; MARKETING_VERSION = 1.0; PRODUCT_BUNDLE_IDENTIFIER = dev.isim.fixtures.SwiftHeaders; PRODUCT_NAME = "$(TARGET_NAME)"; }; name = Release; };
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5A0000000000000000000701 /* Build configuration list for PBXProject "SwiftHeaders" */ = {isa = XCConfigurationList; buildConfigurations = (5A0000000000000000000801, 5A0000000000000000000802, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		5A0000000000000000000702 /* Build configuration list for PBXNativeTarget "SwiftLib" */ = {isa = XCConfigurationList; buildConfigurations = (5A0000000000000000000803, 5A0000000000000000000804, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		5A0000000000000000000703 /* Build configuration list for PBXNativeTarget "SwiftHeaders" */ = {isa = XCConfigurationList; buildConfigurations = (5A0000000000000000000805, 5A0000000000000000000806, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+
+	};
+	rootObject = 5A0000000000000000000A01 /* Project object */;
+}
