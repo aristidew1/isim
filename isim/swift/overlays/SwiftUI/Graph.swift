@@ -596,8 +596,14 @@ final class _GroupNode: _Node {
     var remaining = max(0, total - gaps - spacerMin)
     var sizes = [CGSize](repeating: .zero, count: n)
     var left = order.count
-    for i in order {
-        let share = remaining / CGFloat(left)
+    // a view is offered up to its ideal size, more than an equal share, when the views after it still get theirs: a
+    // stack that fits its views' ideal sizes gives them those sizes, also when it is placed in exactly that much room
+    // (its own size, after it was measured in more), as SwiftUI places a stack with the proposal it was measured with
+    let ideal = order.map { measure(nodes[$0], axis == .vertical ? _Proposal(width: p.width, height: nil) : _Proposal(width: nil, height: p.height))[axis] }
+    var restIdeal = ideal.reduce(0, +)
+    for (k, i) in order.enumerated() {
+        restIdeal -= ideal[k]
+        let share = max(remaining / CGFloat(left), min(ideal[k], remaining - restIdeal))
         let s = measure(nodes[i], prop(share))
         sizes[i] = s
         remaining = max(0, remaining - s[axis])
