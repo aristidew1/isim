@@ -312,8 +312,20 @@ extension TimeZone: _ObjectiveCBridgeable {
 public struct URL: Hashable, @unchecked Sendable, CustomStringConvertible {
   @usableFromInline let _ns: NSURL
   init(_ns: NSURL) { self._ns = _ns }
-  public init?(string: String) { guard let u = NSURL(string: string) else { return nil }; _ns = u }
-  public init?(string: String, relativeTo base: URL?) { guard let u = NSURL(string: string, relativeTo: base) else { return nil }; _ns = u }
+  /// Apps linked on iOS 17 or later (all isim apps): URL parses like URLComponents (RFC 3986) and percent-encodes
+  /// invalid characters instead of failing (`URL(string: "https://example.com/a b")` is `.../a%20b`), as Apple
+  /// documents for init(string:); `URL(string:encodingInvalidCharacters: false)` keeps the strict check.
+  public init?(string: String) {
+    guard let u = NSURL(string: string) ?? NSURL(string: URLComponents._encodeInvalid(string)) else { return nil }
+    _ns = u
+  }
+  public init?(string: String, relativeTo base: URL?) {
+    guard let u = NSURL(string: string, relativeTo: base) ?? NSURL(string: URLComponents._encodeInvalid(string), relativeTo: base)
+    else { return nil }
+    _ns = u
+  }
+  /// The strict parse (`encodingInvalidCharacters: false`): nil for a string that is not a valid URL.
+  init?(_strict string: String) { guard let u = NSURL(string: string) else { return nil }; _ns = u }
   public init(fileURLWithPath path: String) { _ns = NSURL(fileURLWithPath: path) }
   public init(fileURLWithPath path: String, isDirectory: Bool) { self = NSURL.fileURL(withPath: path, isDirectory: isDirectory) }
   public var absoluteString: String { _ns.absoluteString ?? "" }

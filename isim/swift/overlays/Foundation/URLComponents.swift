@@ -205,7 +205,7 @@ extension URLComponents: Codable {
 extension URL {
     /// iOS 17: percent-encodes invalid characters (spaces, quotes, non-ASCII) instead of failing.
     public init?(string: String, encodingInvalidCharacters: Bool) {
-        if encodingInvalidCharacters { self.init(string: URLComponents._encodeInvalid(string)) } else { self.init(string: string) }
+        if encodingInvalidCharacters { self.init(string: URLComponents._encodeInvalid(string)) } else { self.init(_strict: string) }
     }
     var _components: URLComponents? { URLComponents(string: absoluteString) }
     public var user: String? { _components?.user }

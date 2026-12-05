@@ -24,6 +24,12 @@ func literalAndNameChecks() {
     lf.locale = Locale(identifier: "en_US")
     let joined = lf.string(from: ["a", "b", "c"])
     check(joined == "a, b, and c", "ListFormatter.string(from:) (\(joined ?? "nil"))")
+    // iOS 17 linking: URL(string:) percent-encodes invalid characters; encodingInvalidCharacters: false stays strict
+    check(URL(string: "https://example.com/a b")?.absoluteString == "https://example.com/a%20b" &&
+          URL(string: "https://example.com/a b", encodingInvalidCharacters: false) == nil &&
+          URL(string: "https://example.com/a%20b")?.absoluteString == "https://example.com/a%20b" &&
+          URL(string: "c d", relativeTo: URL(string: "https://example.com/x/"))?.absoluteString == "https://example.com/x/c%20d",
+          "URL(string:) encodes invalid characters (\(URL(string: "https://example.com/a b")?.absoluteString ?? "nil"))")
 }
 
 /// LengthFormatter, MassFormatter, EnergyFormatter (issue #350): the region's units, styles, person and food uses, parsing
