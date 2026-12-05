@@ -60,7 +60,8 @@ What it does per target (dependencies first, also across the projects of a works
     Compile Sources runs before compiling; its .swift/.m/.c outputs are compiled), with Xcode's environment (build
     settings, SCRIPT_INPUT_FILE_n, SCRIPT_INPUT_FILE_LIST_n for .xcfilelists, ...), skipped when their outputs are
     newer than their inputs, deployment-only phases only with DEPLOYMENT_POSTPROCESSING=YES; a failing script fails
-    the build. -skip-script-phases skips them all (scripts calling macOS-only tools). CocoaPods' "[CP]" phases are
+    the build. isim's `ditto` (tools/ditto.py) is first on their PATH. -skip-script-phases skips them all (scripts
+    calling other macOS-only tools). CocoaPods' "[CP]" phases are
     replaced by isim's own embedding of the frameworks and resource bundles the Pods project builds
 
 It never writes Xcode/SDK identity keys (DTXcode, DTSDKName, ...): products are honest isim builds.
@@ -2899,6 +2900,18 @@ class Builder:
             return
         log(f'{target.name}: "{ph["name"]}" skipped: a CocoaPods phase isim does not replace')
 
+    def script_tools(self):
+        """A folder, first on script phases' PATH, with the macOS command-line tools isim provides for build scripts:
+        ditto (tools/ditto.py)."""
+        d = os.path.join(self.outdir, 'obj', 'isim-script-tools')
+        os.makedirs(d, exist_ok=True)
+        for tool, script in (('ditto', 'ditto.py'),):
+            path = os.path.join(d, tool)
+            write_if_changed(path, f'#!/bin/sh\n# isim build: macOS\'s {tool} for script phases ({script})\n'
+                                   f'exec {shlex.quote(sys.executable)} {shlex.quote(os.path.join(BIN, script))} "$@"\n')
+            os.chmod(path, 0o755)
+        return d
+
     def run_script_phase(self, target, s, ph, title, kind):
         root = target.p.root
         tmp = s.get('TARGET_TEMP_DIR') or os.path.join(self.outdir, 'obj', target.name)
@@ -2931,6 +2944,7 @@ class Builder:
         all_out = outputs + out_listed
         env = dict(os.environ)
         env.update({k: str(v) for k, v in s.items()})
+        env['PATH'] = self.script_tools() + os.pathsep + env.get('PATH', '')
         env.setdefault('ACTION', 'install' if str(s.get('DEPLOYMENT_POSTPROCESSING', 'NO')).upper() == 'YES' else 'build')
         env.setdefault('BUILD_DIR', self.outdir)
         env.setdefault('BUILD_ROOT', self.outdir)
