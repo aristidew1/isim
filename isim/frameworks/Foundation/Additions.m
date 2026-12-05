@@ -297,13 +297,6 @@ static BOOL builtin_bytes(NSValue *v, void *out, NSUInteger size) {
     va_end(ap);
     return s;
 }
-- (NSRange)rangeOfCharacterFromSet:(NSCharacterSet *)set options:(NSStringCompareOptions)mask {
-    NSUInteger n = self.length;
-    if (mask & NSBackwardsSearch) {
-        for (NSUInteger i = n; i > 0; i--) if ([set characterIsMember:[self characterAtIndex:i - 1]]) return NSMakeRange(i - 1, 1);
-    } else for (NSUInteger i = 0; i < n; i++) if ([set characterIsMember:[self characterAtIndex:i]]) return NSMakeRange(i, 1);
-    return NSMakeRange(NSNotFound, 0);
-}
 - (NSString *)stringByAddingPercentEscapesUsingEncoding:(NSStringEncoding)enc {
     NSMutableCharacterSet *ok = [NSMutableCharacterSet new];
     [ok formUnionWithCharacterSet:[NSCharacterSet URLQueryAllowedCharacterSet]];
@@ -350,19 +343,6 @@ static NSStringEncoding str_detect(NSData *d, NSString **out) {
     return [self initWithContentsOfURL:[NSURL fileURLWithPath:path] usedEncoding:enc error:error];
 }
 - (instancetype)initWithFormat:(NSString *)format locale:(id)locale arguments:(va_list)args { return [self initWithFormat:format arguments:args]; }
-- (NSRange)rangeOfCharacterFromSet:(NSCharacterSet *)set options:(NSStringCompareOptions)mask range:(NSRange)r {
-    BOOL anchored = (mask & NSAnchoredSearch) != 0;
-    if (mask & NSBackwardsSearch) {
-        for (NSUInteger i = NSMaxRange(r); i > r.location; i--) {
-            if ([set characterIsMember:[self characterAtIndex:i - 1]]) return NSMakeRange(i - 1, 1);
-            if (anchored) break;
-        }
-    } else for (NSUInteger i = r.location; i < NSMaxRange(r); i++) {
-        if ([set characterIsMember:[self characterAtIndex:i]]) return NSMakeRange(i, 1);
-        if (anchored) break;
-    }
-    return NSMakeRange(NSNotFound, 0);
-}
 - (NSRange)rangeOfComposedCharacterSequencesForRange:(NSRange)r {
     if (r.length == 0) return [self rangeOfComposedCharacterSequenceAtIndex:r.location];
     NSRange a = [self rangeOfComposedCharacterSequenceAtIndex:r.location], b = [self rangeOfComposedCharacterSequenceAtIndex:NSMaxRange(r) - 1];
