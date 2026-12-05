@@ -122,6 +122,10 @@ static NSArray<HSApp *> *scan(NSString *dir, BOOL system) {
     for (NSString *n in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:NULL]) {
         if (![n hasSuffix:@".app"]) continue;
         NSString *path = [dir stringByAppendingPathComponent:n];
+        /* an installed app's entry links to its bundle container (Containers/Bundle/Application/<UUID>/<App>.app, as on
+           Apple's Simulator): the app is known by the path it runs from */
+        NSString *dest = [NSFileManager.defaultManager destinationOfSymbolicLinkAtPath:path error:NULL];
+        if (dest.length) path = dest.isAbsolutePath ? dest : [dir stringByAppendingPathComponent:dest];
         NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"Info.plist"]];
         if (!info || [info[@"ISIMHidden"] boolValue]) continue;
         HSApp *a = [HSApp new];
@@ -1038,8 +1042,14 @@ static void item_span(id it, NSInteger cols, NSInteger *cw, NSInteger *ch) {
     NSMutableArray *keep = [NSMutableArray array];
     for (NSString *k in kbs) if (![k hasPrefix:[a.bundleID stringByAppendingString:@"."]]) [keep addObject:k];
     if (kbs && keep.count != kbs.count) [global setObject:keep forKey:@"AppleKeyboards"];
+    /* the app: its entry in Applications/ (a link to its bundle container), the bundle container
+       (Containers/Bundle/Application/<UUID>), and its data container */
+    NSString *entry = [isim_ui_installed_apps_dir() stringByAppendingPathComponent:a.path.lastPathComponent];
+    if ([[fm destinationOfSymbolicLinkAtPath:entry error:NULL] isEqualToString:a.path]) [fm removeItemAtPath:entry error:NULL];
     [fm removeItemAtPath:a.path error:NULL];
-    [fm removeItemAtPath:[[isim_data_dir() stringByAppendingPathComponent:@"Containers"] stringByAppendingPathComponent:a.bundleID] error:NULL];
+    if ([a.path rangeOfString:@"/Containers/Bundle/Application/"].location != NSNotFound)
+        [fm removeItemAtPath:a.path.stringByDeletingLastPathComponent error:NULL];
+    [fm removeItemAtPath:isim_app_data_container(a.bundleID) error:NULL];
     [self reload];
     if (_editing) [self setEditingMode:YES];
 }

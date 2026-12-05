@@ -14,7 +14,7 @@ import SwiftUI
         values = (NSDictionary(contentsOfFile: AppPreferences.path(appID)) as? [String: Any]) ?? [:]
     }
     static func path(_ appID: String) -> String {
-        let dir = ((isimDataDir() as NSString).appendingPathComponent("Containers/\(appID)/Library/Preferences") as NSString)
+        let dir = ((appDataContainer(appID) as NSString).appendingPathComponent("Library/Preferences") as NSString)
         return dir.appendingPathComponent("\(appID).plist")
     }
     func reload() { values = (NSDictionary(contentsOfFile: AppPreferences.path(appID)) as? [String: Any]) ?? [:] }

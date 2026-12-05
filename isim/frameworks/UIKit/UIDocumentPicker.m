@@ -46,7 +46,8 @@ static NSDictionary<NSString *, NSString *> *shared_app_folders(void) {
     for (NSDictionary *i in infos) {
         if (![i[@"UIFileSharingEnabled"] boolValue] || ![i[@"LSSupportsOpeningDocumentsInPlace"] boolValue] || !i[@"CFBundleIdentifier"]) continue;
         NSString *name = i[@"CFBundleDisplayName"] ?: i[@"CFBundleName"] ?: i[@"CFBundleIdentifier"];
-        NSString *docs = [[[isim_data_dir() stringByAppendingPathComponent:@"Containers"] stringByAppendingPathComponent:i[@"CFBundleIdentifier"]] stringByAppendingPathComponent:@"Documents"];
+        extern NSString *isim_app_data_container(NSString *bundleID);
+        NSString *docs = [isim_app_data_container(i[@"CFBundleIdentifier"]) stringByAppendingPathComponent:@"Documents"];
         [NSFileManager.defaultManager createDirectoryAtPath:docs withIntermediateDirectories:YES attributes:nil error:NULL];
         out[name] = docs;
     }

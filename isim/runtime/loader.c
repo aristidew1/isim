@@ -1390,6 +1390,7 @@ int main(int argc, char **argv, char **envp) {
         else if (!strcmp(argv[ai], "--root") && ai + 1 < argc) { sysroot = argv[ai + 1]; ai += 2; }
         else if (!strcmp(argv[ai], "--print-exports") && ai + 1 < argc) { print_exports(argv[ai + 1]); return 0; }
         else if (!strcmp(argv[ai], "--list-devices")) { extern void isim_list_devices(void); isim_list_devices(); return 0; }
+        else if (!strcmp(argv[ai], "--container")) return isim_container_command(argc - ai - 1, argv + ai + 1);   /* host_containers.c */
         else if (!strcmp(argv[ai], "--os-check")) {          /* validate ISIM_DEVICE + ISIM_OS_VERSION/ISIM_OS_DEFAULT, print the version */
             extern int isim_os_select(void); int r = isim_os_select(); if (!r) printf("%s\n", getenv("ISIM_OS_VERSION")); return r;
         }
@@ -1417,6 +1418,23 @@ int main(int argc, char **argv, char **envp) {
     char *rr = realpath(sysroot, NULL); if (rr) sysroot = rr;
     setenv("ISIM_ROOT", sysroot, 1);             /* the SDK root, for frameworks' data files (MapKit's land shapes) */
 
+    {   /* an installed app's entry in the device data's Applications/ links to its bundle container
+           (Containers/Bundle/Application/<UUID>/<App>.app): the app runs from there, as on Apple's Simulator */
+        char bundle[PATH_MAX]; struct stat st;
+        snprintf(bundle, sizeof bundle, "%s", argv[ai]);
+        char *slash = strrchr(bundle, '/');
+        if (slash && slash != bundle) {
+            *slash = 0;
+            char *real = lstat(bundle, &st) == 0 && S_ISLNK(st.st_mode) ? realpath(bundle, NULL) : NULL;
+            if (real) {
+                size_t n = strlen(real) + strlen(slash + 1) + 2;
+                char *exe = malloc(n);
+                if (exe) { snprintf(exe, n, "%s/%s", real, slash + 1); argv[ai] = exe; }
+                free(real);
+            }
+        }
+    }
+    isim_app_container_env(argv[ai]);             /* CFFIXED_USER_HOME, TMPDIR (host_containers.c) */
     { extern int isim_os_select(void); if (isim_os_select()) return 2; }   /* the iOS version this run reports (host.c) */
     if (!load_image(argv[ai], MH_EXECUTE)) isim_fatal("cannot open %s", argv[ai]);
     if (!main_image->entry) isim_fatal("%s: no LC_MAIN", main_image->path);

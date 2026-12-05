@@ -1,6 +1,7 @@
 // Bundle self-test (BundleTest.app): localizations and lookups as Core Foundation does them (global resources first, a
-// bundle made from a <lang>.lproj folder, plural rules of the table's language, LocalizedStringResource's locale) and the
-// info dictionary's CFBundleNumericVersion.
+// bundle made from a <lang>.lproj folder, plural rules of the table's language, LocalizedStringResource's locale), the
+// info dictionary's CFBundleNumericVersion, and the app's containers and environment laid out like Apple's Simulator
+// (Containers/Bundle/Application/<UUID>/BundleTest.app, Containers/Data/Application/<UUID>, CFFIXED_USER_HOME, TMPDIR).
 import Foundation
 
 var failures = 0, checks = 0
@@ -8,6 +9,9 @@ func check(_ ok: @autoclosure () -> Bool, _ what: String) {
     checks += 1
     if ok() { print("PASS  \(what)") } else { failures += 1; print("FAIL  \(what)") }
 }
+
+let uuid = "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}"
+func matches(_ s: String, _ pattern: String) -> Bool { s.range(of: "^" + pattern + "$", options: .regularExpression) != nil }
 
 func localizationChecks() {
     let main = Bundle.main
@@ -60,11 +64,35 @@ func numericVersionChecks() {
     }
 }
 
+/// the app's containers and environment, laid out like Apple's Simulator (when it runs on device data)
+func containerChecks() {
+    let env = ProcessInfo.processInfo.environment
+    guard let data = env["ISIM_DATA"] else { print("(no device data: container checks skipped)"); return }
+    let home = NSHomeDirectory(), bundle = Bundle.main.bundlePath
+    check(matches(home, NSRegularExpression.escapedPattern(for: data) + "/Containers/Data/Application/" + uuid), "data container (\(home))")
+    check(matches(bundle, NSRegularExpression.escapedPattern(for: data) + "/Containers/Bundle/Application/" + uuid + "/BundleTest\\.app"),
+          "bundle container (\(bundle))")
+    check(env["CFFIXED_USER_HOME"] == home, "CFFIXED_USER_HOME is the data container (\(env["CFFIXED_USER_HOME"] ?? "unset"))")
+    check(env["TMPDIR"] == home + "/tmp", "TMPDIR is its tmp (\(env["TMPDIR"] ?? "unset"))")
+    check(NSTemporaryDirectory() == home + "/tmp/" && FileManager.default.temporaryDirectory.path == home + "/tmp", "NSTemporaryDirectory()")
+    check(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.path == home + "/Documents", "Documents")
+    func owner(_ dir: String) -> String? {
+        (NSDictionary(contentsOfFile: dir + "/.com.apple.mobile_container_manager.metadata.plist") as? [String: Any])?["MCMMetadataIdentifier"] as? String
+    }
+    check(owner(home) == Bundle.main.bundleIdentifier, "data container metadata names the app")
+    check(owner((bundle as NSString).deletingLastPathComponent) == Bundle.main.bundleIdentifier, "bundle container metadata names the app")
+    if let file = env["BUNDLETEST_EXPECT_FILE"] {          // (the test put it in the app's isim 0.36 container)
+        check(FileManager.default.fileExists(atPath: home + "/" + file), "data of the old layout moved to the container (\(file))")
+    }
+    print("container data=\(home) bundle=\(bundle)")
+}
+
 @main
 struct BundleTest {
     static func main() {
         localizationChecks()
         numericVersionChecks()
+        containerChecks()
         print("bundle test: \(checks - failures)/\(checks) passed")
         exit(Int32(failures))
     }

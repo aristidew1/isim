@@ -1,7 +1,8 @@
 /* isim Foundation (ARC): NSURL, NSFileManager, app container directories, property-list writing,
  * and persistent NSUserDefaults.
- * App data lives in ISIM_HOME when set (manual override), else in $ISIM_DATA/Containers/<bundle id>; the
- * equivalent of the simulator's per-app data container: Documents/, Library/Preferences/, tmp/. */
+ * App data lives in ISIM_HOME when set (manual override), else in the app's data container, as Apple's Simulator lays
+ * it out: CFFIXED_USER_HOME, which the runtime sets to $ISIM_DATA/Containers/Data/Application/<UUID>
+ * (runtime/host_containers.c): Documents/, Library/Preferences/, tmp/. */
 #import <Foundation/Foundation.h>
 #include <ctype.h>
 #include <dirent.h>
@@ -174,14 +175,25 @@ NSString *isim_data_dir(void) {
     const char *h = getenv("HOME");
     return [@(h && *h ? h : "/tmp") stringByAppendingPathComponent:@".local/share/isim"];
 }
+/* an app's data container in the device data (Containers/Data/Application/<UUID>, runtime/host_containers.c): where
+   another app's data is (SpringBoard, Settings, the Files picker) */
+NSString *isim_app_data_container(NSString *bundleID) {
+    char p[1100];
+    if (bundleID.length && isim_container_path("Data/Application", bundleID.UTF8String, p, sizeof p) > 0) return @(p);
+    return [[isim_data_dir() stringByAppendingPathComponent:@"Containers"] stringByAppendingPathComponent:bundleID ?: @"unknown"];
+}
 NSString *NSHomeDirectory(void) {
     static NSString *home;
     if (!home) {
         const char *h = getenv("ISIM_HOME");
         if (h && *h) home = @(h);
-        else if (getenv("ISIM_CLIENT_SOCK") || getenv("ISIM_DATA")) {      /* under the shell: one container per app, like iOS */
+        else if ((h = getenv("CFFIXED_USER_HOME")) && *h) home = @(h);    /* the data container the app started with, as
+                                                                            on Apple's Simulator (runtime/host_containers.c) */
+        else if (getenv("ISIM_CLIENT_SOCK") || getenv("ISIM_DATA")) {      /* one container per app, like iOS */
             NSString *ident = NSBundle.mainBundle.bundleIdentifier ?: @"unknown";
-            home = [[isim_data_dir() stringByAppendingPathComponent:@"Containers"] stringByAppendingPathComponent:ident];
+            char p[1100];
+            home = isim_container_path("Data/Application", ident.UTF8String, p, sizeof p) > 0 ? @(p)
+                 : [[isim_data_dir() stringByAppendingPathComponent:@"Containers"] stringByAppendingPathComponent:ident];
         } else home = [NSTemporaryDirectory_isim() stringByAppendingPathComponent:@"isim-app-home"];
         for (NSString *sub in @[@"Documents", @"Library/Preferences", @"Library/Caches", @"Library/Application Support", @"tmp"])
             mkdirs([home stringByAppendingPathComponent:sub]);

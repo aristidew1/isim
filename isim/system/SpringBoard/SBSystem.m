@@ -3,7 +3,7 @@
 #import "SpringBoard.h"
 
 @implementation HSApp
-- (NSString *)containerPath { return [[isim_data_dir() stringByAppendingPathComponent:@"Containers"] stringByAppendingPathComponent:self.bundleID ?: @"unknown"]; }
+- (NSString *)containerPath { return isim_app_data_container(self.bundleID ?: @"unknown"); }
 @end
 
 static NSString *largest_icon_file(NSString *app, NSArray *files) {
@@ -31,7 +31,7 @@ NSString *HSIconPath(NSString *app, NSDictionary *info, NSString *bundleID) {
     NSDictionary *assets = [NSDictionary dictionaryWithContentsOfFile:[app stringByAppendingPathComponent:@"isim-assets.plist"]];
     NSDictionary *icons = assets[@"appIcons"];
     /* the alternate icon the app chose (UIApplication.setAlternateIconName) */
-    NSString *container = [[isim_data_dir() stringByAppendingPathComponent:@"Containers"] stringByAppendingPathComponent:bundleID ?: @""];
+    NSString *container = isim_app_data_container(bundleID ?: @"");
     NSString *alt = [NSDictionary dictionaryWithContentsOfFile:[container stringByAppendingPathComponent:@"Library/isim/AlternateIcon.plist"]][@"name"];
     if (alt) {
         NSDictionary *spec = info[@"CFBundleIcons"][@"CFBundleAlternateIcons"][alt];

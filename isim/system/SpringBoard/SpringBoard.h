@@ -5,6 +5,7 @@
 NSString *isim_ui_system_apps_dir(void);
 NSString *isim_ui_installed_apps_dir(void);
 NSString *isim_data_dir(void);
+NSString *isim_app_data_container(NSString *bundleID);   /* Foundation: Containers/Data/Application/<UUID> */
 
 @interface HSApp : NSObject
 @property (nonatomic, copy) NSString *path, *executable, *name, *bundleID, *iconPath, *category;

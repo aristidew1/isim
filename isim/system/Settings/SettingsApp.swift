@@ -52,6 +52,12 @@ func isimDataDir() -> String {
     if let d = getenv("ISIM_DATA") { return String(cString: d) }
     return (String(cString: getenv("HOME")) as NSString).appendingPathComponent(".local/share/isim")
 }
+/// an app's data container in the device data (Containers/Data/Application/<UUID>: runtime/host_containers.c)
+func appDataContainer(_ bundleID: String) -> String {
+    var buf = [CChar](repeating: 0, count: 1100)
+    if isim_container_path("Data/Application", bundleID, &buf, Int32(buf.count)) > 0 { return String(cString: buf) }
+    return (isimDataDir() as NSString).appendingPathComponent("Containers/\(bundleID)")
+}
 func iconPath(_ app: String) -> String? {
     guard let assets = NSDictionary(contentsOfFile: (app as NSString).appendingPathComponent("isim-assets.plist")) as? [String: Any],
           let icons = assets["appIcons"] as? [String: Any], let files = (icons["AppIcon"] ?? icons.values.first) as? [[String: Any]] else { return nil }

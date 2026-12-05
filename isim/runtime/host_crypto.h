@@ -17,3 +17,5 @@ ISIM_GUEST_ABI int isim_crypto_25519_check_public(int kind, const uint8_t *pub);
 ISIM_GUEST_ABI int isim_crypto_x25519(const uint8_t *priv, const uint8_t *pub, uint8_t *shared);
 ISIM_GUEST_ABI int isim_crypto_ed25519_sign(const uint8_t *priv, const void *msg, size_t len, uint8_t *sig);
 ISIM_GUEST_ABI int isim_crypto_ed25519_verify(const uint8_t *pub, const void *msg, size_t len, const uint8_t *sig);
+/* SHA-1 for other host code (host_crypto.c; WebSocket handshakes, container UUIDs), not handed to guests */
+void isim_sha1(const void *d, size_t n, uint8_t out[20]);

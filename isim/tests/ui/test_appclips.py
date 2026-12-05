@@ -17,7 +17,7 @@ import os
 from pathlib import Path
 
 import pytest
-from isimtest import APPS, ISIM, near, rgb, screen_frames
+from isimtest import APPS, ISIM, app_container, near, rgb, screen_frames
 
 APP = "dev.isim.samples.HelloAppClip"
 CLIP = f"{APP}.Clip"
@@ -144,7 +144,7 @@ def test_appclip_invocations(launch, device_data, tmp_path, ios):
     # iOS deletes an App Clip's data after a while without use
     dev.send(f"appclip expire {CLIP}")
     dev.wait_log(rf"SpringBoard: App Clip {CLIP} removed after inactivity: its data is deleted \(container, app group group\.{APP}\)")
-    assert not (device_data / "Containers" / CLIP).exists()
+    assert not app_container(device_data, CLIP).exists() and not (device_data / "Containers" / CLIP).exists()
 
     # a link to the App Clip's appclips: domain, no local experience: the default experience (the App Clip's name)
     dev.send("appclip unregister all")
