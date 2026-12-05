@@ -2173,6 +2173,7 @@ class Builder:
             'OBJROOT': os.path.join(out, 'obj'), 'TARGET_TEMP_DIR': objdir, 'TEMP_DIR': objdir,
             'PROJECT_TEMP_DIR': os.path.join(out, 'obj'), 'DERIVED_FILE_DIR': os.path.join(objdir, 'DerivedSources'),
             'DERIVED_FILES_DIR': os.path.join(objdir, 'DerivedSources'),
+            'DERIVED_SOURCES_DIR': os.path.join(objdir, 'DerivedSources'),   # Xcode's alias, used by generated phases
             'SWIFT_OBJC_INTERFACE_HEADER_NAME': '$(PRODUCT_MODULE_NAME)-Swift.h',
             'LD_RUNPATH_SEARCH_PATHS': '', 'SWIFT_VERSION': '5', 'CLANG_ENABLE_OBJC_ARC': 'YES',
             'ENABLE_TESTABILITY': 'YES' if self.configuration == 'Debug' else 'NO',
