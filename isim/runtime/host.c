@@ -1039,6 +1039,17 @@ static void set_visual_alignment(PangoLayout *l, int align) {
         a = a == PANGO_ALIGN_LEFT ? PANGO_ALIGN_RIGHT : PANGO_ALIGN_LEFT;
     pango_layout_set_alignment(l, a);
 }
+/* CoreText breaks a word that does not fit on a line between two characters with no hyphen unless the paragraph asks
+   for hyphenation (NSParagraphStyle.hyphenationFactor, 0 by default); Pango (1.44+) inserts a hyphen at every
+   intra-word break by default ("Bordere-d"). Called after the layout's text and attributes are set (set_markup
+   replaces the attribute list). */
+static void isim_no_auto_hyphens(PangoLayout *l) {
+    PangoAttrList *al = pango_layout_get_attributes(l);
+    al = al ? pango_attr_list_copy(al) : pango_attr_list_new();
+    pango_attr_list_insert(al, pango_attr_insert_hyphens_new(FALSE));
+    pango_layout_set_attributes(l, al);
+    pango_attr_list_unref(al);
+}
 static PangoLayout *layout_for_family(const char *utf8, const char *family, double size, double weight, int style, double maxw, int lines, int align) {
     int mono = style & 1;
     PangoLayout *l = pango_layout_new(pctx);
@@ -1059,6 +1070,7 @@ static PangoLayout *layout_for_family(const char *utf8, const char *family, doub
     }
     pango_font_description_free(fd);
     pango_layout_set_text(l, utf8 ? utf8 : "", -1);
+    isim_no_auto_hyphens(l);
     if (maxw > 0) { pango_layout_set_width(l, (int)(maxw * PANGO_SCALE)); pango_layout_set_wrap(l, PANGO_WRAP_WORD_CHAR); }
     if (lines > 0 && maxw > 0) { pango_layout_set_height(l, -lines); pango_layout_set_ellipsize(l, PANGO_ELLIPSIZE_END); }
     set_visual_alignment(l, align);
@@ -2196,6 +2208,7 @@ ISIM_GUEST_ABI int isim_gfx_offscreen_depth(void) { return cr_depth; }
 static PangoLayout *layout_markup(const char *markup, double maxw, int lines, int align, double spacing) {
     PangoLayout *l = layout_for_family("", NULL, 17, 400, 0, maxw, lines, align);
     pango_layout_set_markup(l, markup ? markup : "", -1);
+    isim_no_auto_hyphens(l);
     set_visual_alignment(l, align);
     if (spacing > 0) pango_layout_set_spacing(l, (int)(spacing * PANGO_SCALE));
     return l;

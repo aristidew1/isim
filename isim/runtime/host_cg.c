@@ -615,6 +615,13 @@ void *isim_ct_layout_create_para(const char *markup, const struct isim_ct_para *
         pango_layout_set_attributes(l, al);
         pango_attr_list_unref(al);
     }
+    {   /* no automatic hyphens at intra-word breaks, like CoreText without a hyphenation factor (see host.c) */
+        PangoAttrList *al = pango_layout_get_attributes(l);
+        al = al ? pango_attr_list_copy(al) : pango_attr_list_new();
+        pango_attr_list_insert(al, pango_attr_insert_hyphens_new(FALSE));
+        pango_layout_set_attributes(l, al);
+        pango_attr_list_unref(al);
+    }
     /* wrap: 0 words (characters when a word does not fit), 1 characters, 2 none (clip), 3/4/5 one line truncated
      * at the start / end / middle */
     if (p->width > 0 && p->wrap != 2) {
