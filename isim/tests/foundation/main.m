@@ -101,6 +101,13 @@ static void objcmix_checks(void) {
           [@"\u00e9" compare:@"e\u0301" options:NSLiteralSearch] != NSOrderedSame &&
           [@"r\u00e9sum\u00e9" compare:@"resume" options:NSDiacriticInsensitiveSearch] == NSOrderedSame &&
           [@"r\u00e9sum\u00e9" compare:@"resume"] == NSOrderedDescending && [@"\u00c9COLE" caseInsensitiveCompare:@"\u00e9cole"] == NSOrderedSame);
+    /* NSPointerArray -compact: only after a NULL was stored (Apple's behaviour, ObjCMix runtime.weak.collections) */
+    NSPointerArray *weakPointers = [NSPointerArray weakObjectsPointerArray];
+    @autoreleasepool { NSObject *gone = [NSObject new]; [weakPointers addPointer:(__bridge void *)gone]; gone = nil; }
+    [weakPointers compact];
+    NSUInteger beforeNull = weakPointers.count;
+    [weakPointers addPointer:NULL]; [weakPointers compact];
+    CHECK(beforeNull == 1 && weakPointers.count == 0);
 }
 
 static void collection_checks(void) {

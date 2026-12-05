@@ -637,20 +637,31 @@ static _IsimKey *key(id o, BOOL weak, BOOL identity) {
 }
 @end
 
-@implementation NSPointerArray { NSMutableArray<_IsimRef *> *_refs; NSPointerFunctionsOptions _opts; }
+/* -compact removes NULL entries only once a NULL was stored (addPointer:NULL, insertPointer:NULL, a NULL replacement, a
+ * growing setCount:), as Apple's does: entries of weak objects that went away do not make it compact by themselves
+ * (orchard ObjCMix runtime.weak.collections, iOS 18.6: still 1 pointer after -compact). */
+@implementation NSPointerArray { NSMutableArray<_IsimRef *> *_refs; NSPointerFunctionsOptions _opts; BOOL _needsCompaction; }
 + (NSPointerArray *)weakObjectsPointerArray { return [[self alloc] initWithOptions:NSPointerFunctionsWeakMemory]; }
 + (NSPointerArray *)strongObjectsPointerArray { return [[self alloc] initWithOptions:NSPointerFunctionsStrongMemory]; }
 + (NSPointerArray *)pointerArrayWithOptions:(NSPointerFunctionsOptions)o { return [[self alloc] initWithOptions:o]; }
 - (instancetype)initWithOptions:(NSPointerFunctionsOptions)o { if ((self = [super init])) { _opts = o; _refs = [NSMutableArray array]; } return self; }
 - (instancetype)init { return [self initWithOptions:NSPointerFunctionsStrongMemory]; }
 - (NSUInteger)count { return _refs.count; }
-- (void)setCount:(NSUInteger)n { while (_refs.count > n) [_refs removeLastObject]; while (_refs.count < n) [_refs addObject:ref(nil, is_weak(_opts))]; }
+- (void)setCount:(NSUInteger)n {
+    while (_refs.count > n) [_refs removeLastObject];
+    if (_refs.count < n) _needsCompaction = YES;
+    while (_refs.count < n) [_refs addObject:ref(nil, is_weak(_opts))];
+}
 - (void *)pointerAtIndex:(NSUInteger)i { return (__bridge void *)_refs[i].object; }
-- (void)addPointer:(void *)p { [_refs addObject:ref((__bridge id)p, is_weak(_opts))]; }
+- (void)addPointer:(void *)p { if (!p) _needsCompaction = YES; [_refs addObject:ref((__bridge id)p, is_weak(_opts))]; }
 - (void)removePointerAtIndex:(NSUInteger)i { [_refs removeObjectAtIndex:i]; }
-- (void)insertPointer:(void *)p atIndex:(NSUInteger)i { [_refs insertObject:ref((__bridge id)p, is_weak(_opts)) atIndex:i]; }
-- (void)replacePointerAtIndex:(NSUInteger)i withPointer:(void *)p { _refs[i] = ref((__bridge id)p, is_weak(_opts)); }
-- (void)compact { for (NSUInteger i = _refs.count; i-- > 0;) if (!_refs[i].object) [_refs removeObjectAtIndex:i]; }
+- (void)insertPointer:(void *)p atIndex:(NSUInteger)i { if (!p) _needsCompaction = YES; [_refs insertObject:ref((__bridge id)p, is_weak(_opts)) atIndex:i]; }
+- (void)replacePointerAtIndex:(NSUInteger)i withPointer:(void *)p { if (!p) _needsCompaction = YES; _refs[i] = ref((__bridge id)p, is_weak(_opts)); }
+- (void)compact {
+    if (!_needsCompaction) return;
+    for (NSUInteger i = _refs.count; i-- > 0;) if (!_refs[i].object) [_refs removeObjectAtIndex:i];
+    _needsCompaction = NO;
+}
 - (NSArray *)allObjects { NSMutableArray *a = [NSMutableArray array]; for (_IsimRef *r in _refs) { id o = r.object; if (o) [a addObject:o]; } return a; }
 - (NSUInteger)countByEnumeratingWithState:(NSFastEnumerationState *)st objects:(__unsafe_unretained id *)buf count:(NSUInteger)len {
     if (st->state == 0) objc_setAssociatedObject(self, @selector(countByEnumeratingWithState:objects:count:), self.allObjects, OBJC_ASSOCIATION_RETAIN);
