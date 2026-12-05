@@ -176,19 +176,32 @@ FIXED(systemGray5Color, dyn(rgb255(229, 229, 234, 1), rgb255(44, 44, 46, 1)))
 FIXED(systemGray6Color, dyn(rgb255(242, 242, 247, 1), rgb255(28, 28, 30, 1)))
 + (UIColor *)tintColor { extern UIColor *isim_ui_accent_color(void); return isim_ui_accent_color() ?: [self systemBlueColor]; }
 FIXED(labelColor, dyn(rgb255(0, 0, 0, 1), rgb255(255, 255, 255, 1)))
-FIXED(secondaryLabelColor, dyn(rgb255(60, 60, 67, 0.6), rgb255(235, 235, 245, 0.6)))
-FIXED(tertiaryLabelColor, dyn(rgb255(60, 60, 67, 0.3), rgb255(235, 235, 245, 0.3)))
-FIXED(quaternaryLabelColor, dyn(rgb255(60, 60, 67, 0.18), rgb255(235, 235, 245, 0.16)))
-+ (UIColor *)linkColor { return [self systemBlueColor]; }
-FIXED(placeholderTextColor, dyn(rgb255(60, 60, 67, 0.3), rgb255(235, 235, 245, 0.3)))
+/* the label alphas are 8-bit, like the rest of the palette: tertiary 76/255 (0.298), quaternary 45/255 light and 40/255
+   dark (measured on iOS 18.6: 0.298, 0.1765, 0.1569; 0.6 is 153/255 exactly). With Increase Contrast the light
+   secondary label is 0.8 (measured); the other contrast variants are not measured and keep the standard values. */
+FIXED(secondaryLabelColor, dyn4(rgb255(60, 60, 67, 153 / 255.0), rgb255(235, 235, 245, 153 / 255.0), rgb255(60, 60, 67, 204 / 255.0), rgb255(235, 235, 245, 153 / 255.0)))
+FIXED(tertiaryLabelColor, dyn(rgb255(60, 60, 67, 76 / 255.0), rgb255(235, 235, 245, 76 / 255.0)))
+FIXED(quaternaryLabelColor, dyn(rgb255(60, 60, 67, 45 / 255.0), rgb255(235, 235, 245, 40 / 255.0)))
+/* link: systemBlue in light, (9, 132, 255) in dark (not systemBlue's 10, 132, 255); Increase Contrast: systemBlue's */
+FIXED(linkColor, dyn4(rgb255(0, 122, 255, 1), rgb255(9, 132, 255, 1), rgb255(0, 64, 221, 1), rgb255(64, 156, 255, 1)))
+FIXED(placeholderTextColor, dyn(rgb255(60, 60, 67, 76 / 255.0), rgb255(235, 235, 245, 76 / 255.0)))
 FIXED(separatorColor, dyn(rgb255(60, 60, 67, 0.29), rgb255(84, 84, 88, 0.6)))
 FIXED(opaqueSeparatorColor, dyn(rgb255(198, 198, 200, 1), rgb255(56, 56, 58, 1)))
-FIXED(systemBackgroundColor, dyn(rgb255(255, 255, 255, 1), rgb255(0, 0, 0, 1)))
-FIXED(secondarySystemBackgroundColor, dyn(rgb255(242, 242, 247, 1), rgb255(28, 28, 30, 1)))
-FIXED(tertiarySystemBackgroundColor, dyn(rgb255(255, 255, 255, 1), rgb255(44, 44, 46, 1)))
-FIXED(systemGroupedBackgroundColor, dyn(rgb255(242, 242, 247, 1), rgb255(0, 0, 0, 1)))
-FIXED(secondarySystemGroupedBackgroundColor, dyn(rgb255(255, 255, 255, 1), rgb255(28, 28, 30, 1)))
-FIXED(tertiarySystemGroupedBackgroundColor, dyn(rgb255(242, 242, 247, 1), rgb255(44, 44, 46, 1)))
+/* the background levels: in dark mode the elevated level (userInterfaceLevel .elevated: sheets, popovers, split-view
+   columns) lifts each step one grey up, as Apple's palette defines (systemBackground 28, 28, 30 and secondary 44, 44, 46
+   measured on iOS 18.6; tertiary 58, 58, 60) */
+static UIColor *dyn_level(UIColor *light, UIColor *dark, UIColor *darkElevated) {
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
+        if (t.userInterfaceStyle != UIUserInterfaceStyleDark) return light;
+        return t.userInterfaceLevel == UIUserInterfaceLevelElevated ? darkElevated : dark;
+    }];
+}
+FIXED(systemBackgroundColor, dyn_level(rgb255(255, 255, 255, 1), rgb255(0, 0, 0, 1), rgb255(28, 28, 30, 1)))
+FIXED(secondarySystemBackgroundColor, dyn_level(rgb255(242, 242, 247, 1), rgb255(28, 28, 30, 1), rgb255(44, 44, 46, 1)))
+FIXED(tertiarySystemBackgroundColor, dyn_level(rgb255(255, 255, 255, 1), rgb255(44, 44, 46, 1), rgb255(58, 58, 60, 1)))
+FIXED(systemGroupedBackgroundColor, dyn_level(rgb255(242, 242, 247, 1), rgb255(0, 0, 0, 1), rgb255(28, 28, 30, 1)))
+FIXED(secondarySystemGroupedBackgroundColor, dyn_level(rgb255(255, 255, 255, 1), rgb255(28, 28, 30, 1), rgb255(44, 44, 46, 1)))
+FIXED(tertiarySystemGroupedBackgroundColor, dyn_level(rgb255(242, 242, 247, 1), rgb255(44, 44, 46, 1), rgb255(58, 58, 60, 1)))
 FIXED(systemFillColor, dyn(rgb255(120, 120, 128, 0.2), rgb255(120, 120, 128, 0.36)))
 FIXED(secondarySystemFillColor, dyn(rgb255(120, 120, 128, 0.16), rgb255(120, 120, 128, 0.32)))
 FIXED(tertiarySystemFillColor, dyn(rgb255(118, 118, 128, 0.12), rgb255(118, 118, 128, 0.24)))
