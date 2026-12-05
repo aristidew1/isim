@@ -609,8 +609,8 @@ static NSExpression *pp_primary(pparser *p) {
             do { [items addObject:pp_expr(p)]; } while (pp_sym(p, @","));
             if (!pp_sym(p, @"}")) pp_fail(p, "expected }");
         }
-        BOOL allConst = YES; for (NSExpression *e in items) if (e.expressionType != NSConstantValueExpressionType) allConst = NO;
-        if (allConst) { NSMutableArray *v = [NSMutableArray array]; for (NSExpression *e in items) [v addObject:e.constantValue ?: [NSNull null]]; return [NSExpression expressionForConstantValue:v]; }
+        /* an aggregate of the item expressions, even when they are all constants, as on iOS: Core Data's SQLite store
+         * accepts `pages BETWEEN {100, 400}` (bounds that are expressions) and raises for a constant array of numbers */
         return [NSExpression expressionForAggregate:items];
     }
     if (c == '\'' || c == '"') {

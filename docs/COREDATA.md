@@ -50,7 +50,7 @@ For the current version, entities with `codeGenerationType="class"` get `<Class>
 (`@objc(<Class>) public class <Class>: <Parent or NSManagedObject>`) and `<Class>+CoreDataProperties.swift`
 (`fetchRequest()`, `@NSManaged` properties, to-many / ordered accessors) — the same declarations Xcode generates.
 `category` entities get only the properties file. Scalar attributes follow `usesScalarValueType`; Decimal attributes
-are `NSNumber?` because isim's Foundation has no `NSDecimalNumber`.
+are `NSDecimalNumber?`, as in Xcode (momc keeps a Decimal default's digits as a string).
 
 ## SQLite store layout (isim's own)
 
@@ -62,7 +62,13 @@ are `NSNumber?` because isim's Foundation has no `NSDecimalNumber`.
 | `Z_<ROOT>_<REL>(Z_SRC, Z_SRCENT, Z_DST, Z_DSTENT, Z_ORDER)` | ordered, inverse-less and many-to-many relationships |
 
 Values: integers/booleans INTEGER, Double/Float/Decimal/Date REAL (dates in seconds since 2001-01-01), String/URI
-TEXT, Binary BLOB, UUID 16-byte BLOB, Transformable the BLOB its value transformer produces.
+TEXT, Binary BLOB, UUID 16-byte BLOB, Transformable the BLOB its value transformer produces. A Decimal reads back as an
+`NSDecimalNumber` (the stored double through its shortest digits), its attribute's `attributeValueClassName`.
+
+Predicates run as SQL where they translate (the rest is evaluated in memory). As on iOS, the SQLite store reads
+`BETWEEN`'s bounds as expressions: `BETWEEN {lo, hi}` and an array of `NSExpression`s work, while an array of plain
+values (`BETWEEN %@` with `@[@100, @400]`) raises `NSInvalidArgumentException` (`-constantValue` sent to the value);
+the in-memory and binary stores evaluate both forms.
 
 Object IDs print as `x-coredata://<store UUID>/<Entity>/p<pk>` (temporary: `x-coredata:///<Entity>/t<UUID>`).
 
@@ -80,7 +86,9 @@ lightweight and custom stages for source compatibility.
 ## Adapted persistence APIs
 
 - `NSBatchInsertRequest` inserts dictionaries or values supplied by dictionary/managed-object handlers directly in
-  one store transaction. Batch update/delete retain their direct-SQL semantics.
+  one store transaction. Batch update/delete retain their direct-SQL semantics: a batch update's value expressions
+  are SQL over the row's columns (`pages + 10`: constants, attributes, `+ - * /`, `modulus:by:`, `abs:`), or
+  evaluated on each row's object when they do not translate.
 - Uniqueness constraints are enforced on insert; error, object/store trump, overwrite and rollback merge policies
   resolve conflicts. Derived expressions are refreshed before each save, and managed-object mutations register with
   the context's `undoManager`.

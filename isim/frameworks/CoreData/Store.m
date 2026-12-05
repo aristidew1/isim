@@ -168,7 +168,8 @@ static id col_value(sqlite3_stmt *st, int i, NSAttributeDescription *a) {
     case NSInteger32AttributeType: return @((int)sqlite3_column_int64(st, i));
     case NSInteger64AttributeType: return @((long long)sqlite3_column_int64(st, i));
     case NSBooleanAttributeType: return @(sqlite3_column_int64(st, i) != 0);
-    case NSDoubleAttributeType: case NSDecimalAttributeType: return @(sqlite3_column_double(st, i));
+    case NSDoubleAttributeType: return @(sqlite3_column_double(st, i));
+    case NSDecimalAttributeType: return CDDecimalNumber(@(sqlite3_column_double(st, i)));
     case NSFloatAttributeType: return @((float)sqlite3_column_double(st, i));
     case NSStringAttributeType: return col_text(st, i);
     case NSDateAttributeType: return [[NSDate alloc] initWithTimeIntervalSinceReferenceDate:sqlite3_column_double(st, i)];
@@ -835,6 +836,8 @@ static id sql_value(NSAttributeDescription *a, id v) {
 }
 
 /* ---------------- batch requests ---------------- */
+static NSString *update_sql(NSExpression *x, NSEntityDescription *entity, NSMutableArray *args);
+static BOOL expr_uses_row(NSExpression *x);
 - (NSArray<NSManagedObjectID *> *)_idsMatching:(NSFetchRequest *)fetch entity:(NSEntityDescription *)entity context:(NSManagedObjectContext *)context {
     NSArray *family = fetch.includesSubentities ? entity._cd_family : @[entity];
     NSMutableArray *args = [NSMutableArray array];
@@ -923,7 +926,12 @@ static id sql_value(NSAttributeDescription *a, id v) {
         NSFetchRequest *f = [NSFetchRequest fetchRequestWithEntityName:e.name];
         f.entity = e; f.predicate = req.predicate; f.includesSubentities = req.includesSubentities;
         NSArray *ids = [self _idsMatching:f entity:e context:context];
+        /* each value is computed from the row it updates: SQL over the row's columns when it translates (as Core Data's
+         * SQLite store does: `pages + 10` sets ZPAGES = ZPAGES + 10), else the expression evaluated on each row's object;
+         * a value that does not depend on the row (a constant, now()) is computed once */
         NSMutableArray *sets = [NSMutableArray arrayWithObject:@"Z_OPT = Z_OPT + 1"], *args = [NSMutableArray array];
+        NSMutableArray<NSAttributeDescription *> *rowAttrs = [NSMutableArray array];
+        NSMutableArray<NSExpression *> *rowExprs = [NSMutableArray array];
         for (id key in req.propertiesToUpdate) {
             NSString *k = [key isKindOfClass:[NSPropertyDescription class]] ? [key name] : key;
             NSAttributeDescription *a = e.attributesByName[k];
@@ -931,16 +939,38 @@ static id sql_value(NSAttributeDescription *a, id v) {
             id v = req.propertiesToUpdate[key];
             if ([v isKindOfClass:[NSExpression class]]) {
                 NSExpression *x = v;
-                if (x.expressionType == NSKeyPathExpressionType && e.attributesByName[x.keyPath]) { [sets addObject:[NSString stringWithFormat:@"%@ = %@", a._cd_column, e.attributesByName[x.keyPath]._cd_column]]; continue; }
-                v = [x expressionValueWithObject:nil context:nil];
+                NSMutableArray *xargs = [NSMutableArray array];
+                NSString *sql = update_sql(x, e, xargs);
+                if (sql) { [sets addObject:[NSString stringWithFormat:@"%@ = %@", a._cd_column, sql]]; [args addObjectsFromArray:xargs]; continue; }
+                if (expr_uses_row(x)) { [rowAttrs addObject:a]; [rowExprs addObject:x]; continue; }
+                v = [x expressionValueWithObject:nil context:[NSMutableDictionary dictionary]];
             }
             [sets addObject:[a._cd_column stringByAppendingString:@" = ?"]];
             [args addObject:sql_value(a, v)];
         }
         NSMutableArray *pks = [NSMutableArray array];
         for (NSManagedObjectID *i in ids) [pks addObject:@(i._cd_pk)];
+        NSMutableArray<NSArray *> *rowValues = [NSMutableArray array];   /* every row's values first: they read the rows as they were */
+        if (rowExprs.count && ids.count) {
+            NSManagedObjectContext *scratch = [[NSManagedObjectContext alloc] initWithConcurrencyType:NSConfinementConcurrencyType];
+            scratch.persistentStoreCoordinator = self.persistentStoreCoordinator;
+            for (NSManagedObjectID *i in ids) {
+                NSManagedObject *o = [scratch existingObjectWithID:i error:NULL];
+                NSMutableArray *vals = [NSMutableArray array];
+                for (NSUInteger j = 0; j < rowExprs.count; j++)
+                    [vals addObject:sql_value(rowAttrs[j], o ? [rowExprs[j] expressionValueWithObject:o context:[NSMutableDictionary dictionary]] : nil)];
+                [rowValues addObject:vals];
+            }
+        }
         if (![self _exec:@"BEGIN IMMEDIATE" error:error]) return nil;
-        BOOL ok = !pks.count || [self _run:[NSString stringWithFormat:@"UPDATE %@ SET %@ WHERE Z_PK IN (%@)", e._cd_table, [sets componentsJoinedByString:@", "], [pks componentsJoinedByString:@", "]] args:args error:error];
+        BOOL ok = YES;
+        if (!rowExprs.count) ok = !pks.count || [self _run:[NSString stringWithFormat:@"UPDATE %@ SET %@ WHERE Z_PK IN (%@)", e._cd_table, [sets componentsJoinedByString:@", "], [pks componentsJoinedByString:@", "]] args:args error:error];
+        else for (NSUInteger n = 0; ok && n < pks.count; n++) {
+            NSMutableArray *rowSets = [sets mutableCopy], *rowArgs = [args mutableCopy];
+            for (NSUInteger j = 0; j < rowAttrs.count; j++) { [rowSets addObject:[rowAttrs[j]._cd_column stringByAppendingString:@" = ?"]]; [rowArgs addObject:rowValues[n][j]]; }
+            [rowArgs addObject:pks[n]];
+            ok = [self _run:[NSString stringWithFormat:@"UPDATE %@ SET %@ WHERE Z_PK = ?", e._cd_table, [rowSets componentsJoinedByString:@", "]] args:rowArgs error:error];
+        }
         [self _exec:ok ? @"COMMIT" : @"ROLLBACK" error:NULL];
         if (!ok) return nil;
         [self _cd_didWrite];
@@ -987,6 +1017,54 @@ static id sql_const(id v, cd_col c) {
     case NSURIAttributeType: return [v isKindOfClass:[NSURL class]] ? [v absoluteString] : nil;
     case NSBinaryDataAttributeType: return [v isKindOfClass:[NSData class]] ? v : nil;
     default: return nil;
+    }
+}
+/* an NSBatchUpdateRequest value as SQL over the updated row's columns: constants, the entity's attributes, and the
+ * arithmetic functions NSExpression's format parser makes of + - * / and modulus:by: (nil: not expressible) */
+static NSString *update_sql(NSExpression *x, NSEntityDescription *entity, NSMutableArray *args) {
+    switch (x.expressionType) {
+    case NSConstantValueExpressionType: {
+        id v = x.constantValue;
+        if (!v || v == [NSNull null]) return @"NULL";
+        if (![v isKindOfClass:[NSNumber class]] && ![v isKindOfClass:[NSString class]] && ![v isKindOfClass:[NSDate class]]) return nil;
+        [args addObject:v];
+        return @"?";
+    }
+    case NSKeyPathExpressionType: {
+        cd_col c;
+        if (!column_for(x, entity, &c) || c.objectRef) return nil;
+        return c.col;
+    }
+    case NSFunctionExpressionType: {
+        NSDictionary *ops = @{ @"add:to:": @"+", @"from:subtract:": @"-", @"multiply:by:": @"*", @"divide:by:": @"/", @"modulus:by:": @"%" };
+        NSString *op = ops[x.function];
+        NSArray<NSExpression *> *fa = x.arguments;
+        if (op && fa.count == 2) {
+            NSString *l = update_sql(fa[0], entity, args);
+            NSString *r = l ? update_sql(fa[1], entity, args) : nil;
+            return r ? [NSString stringWithFormat:@"(%@ %@ %@)", l, op, r] : nil;
+        }
+        if ([x.function isEqualToString:@"abs:"] && fa.count == 1) {
+            NSString *a = update_sql(fa[0], entity, args);
+            return a ? [NSString stringWithFormat:@"abs(%@)", a] : nil;
+        }
+        return nil;
+    }
+    default: return nil;
+    }
+}
+/* whether an expression's value depends on the object it is evaluated with */
+static BOOL expr_uses_row(NSExpression *x) {
+    switch (x.expressionType) {
+    case NSConstantValueExpressionType: case NSVariableExpressionType: return NO;
+    case NSFunctionExpressionType:
+        if (expr_uses_row(x.operand)) return YES;
+        for (NSExpression *a in x.arguments) if (![a isKindOfClass:[NSExpression class]] || expr_uses_row(a)) return YES;
+        return NO;
+    case NSAggregateExpressionType:
+        for (id a in x.collection) if (![a isKindOfClass:[NSExpression class]] || expr_uses_row(a)) return YES;
+        return NO;
+    default: return YES;
     }
 }
 static NSString *cmp_sql(NSComparisonPredicate *p, NSEntityDescription *entity, NSMutableArray *args) {
@@ -1046,7 +1124,12 @@ static NSString *cmp_sql(NSComparisonPredicate *p, NSEntityDescription *entity, 
         return [NSString stringWithFormat:@"%@ IN (%@)", col, [qs componentsJoinedByString:@", "]];
     }
     case NSBetweenPredicateOperatorType: {
-        NSArray *b = CDToManyArray(k);
+        NSMutableArray *b = [NSMutableArray array];
+        for (id x in CDToManyArray(k)) {                          /* bounds given as constant expressions (`BETWEEN %@` with expressions) */
+            if (![x isKindOfClass:[NSExpression class]]) { [b addObject:x]; continue; }
+            if ([x expressionType] != NSConstantValueExpressionType) return nil;
+            [b addObject:[x constantValue] ?: [NSNull null]];
+        }
         if (b.count != 2 || c.objectRef) return nil;
         id lo = conv(b[0]), hi = conv(b[1]);
         if (!lo || !hi) return nil;
@@ -1107,7 +1190,45 @@ static NSString *pred_sql(NSPredicate *p, NSEntityDescription *entity, NSMutable
     *exact = NO;
     return nil;
 }
+/* What Core Data's SQLite store refuses where NSPredicate itself would evaluate. Its SQL generator reads BETWEEN's
+ * bounds as expressions: -[NSSQLSimpleWhereIntermediate _generateSQLBetweenStringInContext:] sends -constantValue to
+ * each element of the right-hand collection. `BETWEEN {100, 400}` (an aggregate of constant expressions) and a constant
+ * array of NSExpressions are fine; a constant array of plain values (`BETWEEN %@` with @[@100, @400]) raises
+ * NSInvalidArgumentException, "-[__NSCFNumber constantValue]: unrecognized selector" (measured: iOS 18.6 Simulator, the
+ * fetch throws out of executeFetchRequest:error:). The same message is sent here, so it raises the same way. Stores
+ * that evaluate predicates in memory (NSInMemoryStoreType, NSBinaryStoreType) accept both forms, as on iOS. */
+static void sql_check_expression(NSExpression *e);
+static void sql_check_predicate(NSPredicate *p) {
+    if ([p isKindOfClass:[NSCompoundPredicate class]]) {
+        for (NSPredicate *s in ((NSCompoundPredicate *)p).subpredicates) sql_check_predicate(s);
+        return;
+    }
+    if (![p isKindOfClass:[NSComparisonPredicate class]]) return;
+    NSComparisonPredicate *c = (NSComparisonPredicate *)p;
+    if (c.predicateOperatorType == NSCustomSelectorPredicateOperatorType) return;
+    sql_check_expression(c.leftExpression);
+    sql_check_expression(c.rightExpression);
+    if (c.predicateOperatorType != NSBetweenPredicateOperatorType) return;
+    NSExpression *r = c.rightExpression;
+    id bounds = r.expressionType == NSAggregateExpressionType ? r.collection : r.expressionType == NSConstantValueExpressionType ? r.constantValue : nil;
+    if (![bounds isKindOfClass:[NSArray class]]) return;
+    for (id b in (NSArray *)bounds) if (![b isKindOfClass:[NSExpression class]]) (void)[b constantValue];
+}
+static void sql_check_expression(NSExpression *e) {
+    switch (e.expressionType) {
+    case NSSubqueryExpressionType: sql_check_predicate(e.predicate); break;
+    case NSFunctionExpressionType:
+        if (e.operand) sql_check_expression(e.operand);
+        for (NSExpression *a in e.arguments) if ([a isKindOfClass:[NSExpression class]]) sql_check_expression(a);
+        break;
+    case NSAggregateExpressionType:
+        for (id x in e.collection) if ([x isKindOfClass:[NSExpression class]]) sql_check_expression(x);
+        break;
+    default: break;
+    }
+}
 - (NSString *)_cd_sqlForPredicate:(NSPredicate *)predicate entity:(NSEntityDescription *)entity args:(NSMutableArray *)args exact:(BOOL *)exact {
+    if (predicate && [self.type isEqualToString:NSSQLiteStoreType]) sql_check_predicate(predicate);
     BOOL ex = YES;
     NSString *s = pred_sql(predicate, entity, args, &ex);
     if (exact) *exact = ex;

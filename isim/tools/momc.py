@@ -30,8 +30,11 @@ def typed_default(atype, s):
     try:
         if atype.startswith('Integer'):
             return int(float(s))
-        if atype in ('Double', 'Float', 'Decimal'):
+        if atype in ('Double', 'Float'):
             return float(s)
+        if atype == 'Decimal':      # its digits as written (a float would round them): CoreData makes an NSDecimalNumber
+            float(s)
+            return s.strip()
         if atype == 'Boolean':
             return yes(s)
     except ValueError:
@@ -160,7 +163,7 @@ def versions(src):
 # ---------------- Swift codegen (what Xcode generates) ----------------
 SCALARS = {'Integer 16': 'Int16', 'Integer 32': 'Int32', 'Integer 64': 'Int64', 'Double': 'Double', 'Float': 'Float', 'Boolean': 'Bool'}
 OBJECTS = {'String': 'String', 'Date': 'Date', 'Binary': 'Data', 'UUID': 'UUID', 'URI': 'URL',
-           'Decimal': 'NSNumber',    # isim has no NSDecimalNumber; Xcode uses NSDecimalNumber
+           'Decimal': 'NSDecimalNumber',
            'Undefined': 'NSObject', 'ObjectID': 'NSManagedObjectID'}
 
 

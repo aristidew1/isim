@@ -196,9 +196,13 @@
     CDSQLStore *s = _stores.firstObject;
     if (!s) { if (error) *error = CDError(NSCoreDataError, @"This NSPersistentStoreCoordinator has no persistent stores.", nil); return nil; }
     [self lock];
-    id r = [s isKindOfClass:[NSIncrementalStore class]] ? [(NSIncrementalStore *)(id)s executeRequest:request withContext:context error:error]
-                                                       : [s _cd_executeBatch:request context:context error:error];
-    [self unlock];
+    id r = nil;
+    @try {                                                     /* a predicate the store refuses raises (as on iOS): unlock */
+        r = [s isKindOfClass:[NSIncrementalStore class]] ? [(NSIncrementalStore *)(id)s executeRequest:request withContext:context error:error]
+                                                         : [s _cd_executeBatch:request context:context error:error];
+    } @finally {
+        [self unlock];
+    }
     return r;
 }
 + (NSDictionary *)metadataForPersistentStoreOfType:(NSString *)type URL:(NSURL *)url options:(NSDictionary *)options error:(NSError **)error {

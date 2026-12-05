@@ -13,6 +13,9 @@ extension NSExpression {
 }
 /// Swift values passed to format strings, as the Objective-C objects the parser expects.
 func _isimPredicateArgument(_ v: CVarArg) -> Any {
+    // an object is passed as itself, as a C variadic argument would be: an NSDecimalNumber stays 4.5 (it must not go
+    // through the numeric cases below, which a cast from NSNumber can match)
+    if type(of: v) is AnyObject.Type { return v }
     switch v {
     case let s as String: return s as NSString
     case let i as Int: return NSNumber(value: i)

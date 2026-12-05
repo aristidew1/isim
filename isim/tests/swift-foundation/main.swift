@@ -1049,6 +1049,9 @@ func lockingChecks() {
         check(byCount.first === people[1], "NSSortDescriptor on @objc properties")
         let pred = NSPredicate(format: "count > %d", 2)
         check(pred.evaluate(with: people[0]) && !pred.evaluate(with: people[1]), "NSPredicate(format:_:) with Swift arguments")
+        let decimalArg = (NSPredicate(format: "count > %@", NSDecimalNumber(string: "4.5")) as? NSComparisonPredicate)?.rightExpression.constantValue as? NSDecimalNumber
+        check(decimalArg?.description == "4.5" && NSPredicate(format: "count > %@", NSDecimalNumber(string: "4.5")).evaluate(with: people[0]),
+              "NSPredicate(format:_:) passes an object argument as itself (an NSDecimalNumber stays 4.5)")
         check((["apple", "Banana", "cherry"] as NSArray).filtered(using: NSPredicate(format: "SELF CONTAINS[c] %@", "an")) as! [String] == ["Banana"], "NSArray.filtered(using:)")
         check(NSPredicate { obj, _ in (obj as? Int ?? 0) > 1 }.evaluate(with: 2), "NSPredicate(block:)")
         let os = NSMutableOrderedSet(array: [3, 1, 3, 2])

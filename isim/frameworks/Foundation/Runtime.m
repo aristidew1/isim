@@ -34,12 +34,16 @@ NSExceptionName const NSInvalidArgumentException = @"NSInvalidArgumentException"
 NSExceptionName const NSInternalInconsistencyException = @"NSInternalInconsistencyException";
 
 @interface NSException () { @public NSArray<NSNumber *> *_isimCallStack; } @end
-/* exception preprocessor (libobjc): records the throw site's return addresses (frame pointer chain) */
+/* exception preprocessor (libobjc): records the throw site's return addresses (frame pointer chain, within the
+ * thread's stack: a Swift async function's frame saves its caller's frame pointer with bit 60 set, a pointer to its
+ * async context, so the walk ends there instead of reading a non-canonical address) */
 static id isim_exception_preprocessor(id e) {
     if ([e isKindOfClass:[NSException class]] && !((NSException *)e)->_isimCallStack) {
         NSMutableArray *a = [NSMutableArray array];
+        pthread_t me = pthread_self();
+        uintptr_t top = (uintptr_t)pthread_get_stackaddr_np(me), bottom = top - pthread_get_stacksize_np(me);
         void **fp = __builtin_frame_address(0);
-        for (int i = 0; i < 128 && fp && !((uintptr_t)fp & 7); i++) {
+        for (int i = 0; i < 128 && fp && !((uintptr_t)fp & 7) && (uintptr_t)fp >= bottom && (uintptr_t)fp + 2 * sizeof(void *) <= top; i++) {
             void **next = fp[0]; void *ret = fp[1];
             if (!ret) break;
             [a addObject:@((uintptr_t)ret)];

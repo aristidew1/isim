@@ -22,6 +22,12 @@ NSError *CDError(NSInteger code, NSString *message, NSDictionary *extra) {
     if (extra) [info addEntriesFromDictionary:extra];
     return [NSError errorWithDomain:NSCocoaErrorDomain code:code userInfo:info];
 }
+NSDecimalNumber *CDDecimalNumber(id v) {
+    if (!v || [v isKindOfClass:[NSDecimalNumber class]]) return v;
+    if ([v isKindOfClass:[NSNumber class]]) return [NSDecimalNumber decimalNumberWithDecimal:[(NSNumber *)v decimalValue]];
+    if ([v isKindOfClass:[NSString class]]) return [NSDecimalNumber decimalNumberWithString:v];
+    return nil;
+}
 
 /* ================= names ================= */
 static NSDictionary<NSString *, NSNumber *> *type_names(void) {
@@ -158,7 +164,8 @@ static NSData *hash_data(NSString *s) {
     if (_attributeValueClassName) return _attributeValueClassName;
     switch (self.attributeType) {
     case NSInteger16AttributeType: case NSInteger32AttributeType: case NSInteger64AttributeType: case NSDoubleAttributeType:
-    case NSFloatAttributeType: case NSBooleanAttributeType: case NSDecimalAttributeType: return @"NSNumber";
+    case NSFloatAttributeType: case NSBooleanAttributeType: return @"NSNumber";
+    case NSDecimalAttributeType: return @"NSDecimalNumber";
     case NSStringAttributeType: return @"NSString";
     case NSDateAttributeType: return @"NSDate";
     case NSBinaryDataAttributeType: return @"NSData";
@@ -494,6 +501,7 @@ static id plist_default(id v, NSAttributeType t) {
     if (t == NSDateAttributeType && [v isKindOfClass:[NSNumber class]]) return [[NSDate alloc] initWithTimeIntervalSinceReferenceDate:[v doubleValue]];
     if (t == NSUUIDAttributeType && [v isKindOfClass:[NSString class]]) return [[NSUUID alloc] initWithUUIDString:v];
     if (t == NSURIAttributeType && [v isKindOfClass:[NSString class]]) return [NSURL URLWithString:v];
+    if (t == NSDecimalAttributeType) return CDDecimalNumber(v);   /* momc writes Decimal defaults as strings (older models: numbers) */
     return v;
 }
 static NSAttributeDescription *attribute_from_plist(NSDictionary *ad) {
