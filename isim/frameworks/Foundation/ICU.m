@@ -59,6 +59,16 @@ NSString *isim_icu_number_style(NSString *locale, int style, NSString *currency,
     char b[BUF];
     return str(isim_icu_number_format(locale.UTF8String, style, currency.UTF8String, v, b, BUF), b);
 }
+/* NSNumberFormatter on ICU, as CFNumberFormatter: a style and the explicit settings (isim_host.h), a decimal or v */
+NSString *isim_icu_number_config_string(NSString *locale, int style, NSString *config, double v, NSString *decimal) {
+    char b[BUF];
+    return str(isim_icu_number_format_config(locale.UTF8String, style, config.UTF8String, v, decimal.UTF8String, b, BUF), b);
+}
+/* a string of ICU's locale data by key path ("unitsShort/speed/kilometer-per-hour/dnam" in the "unit" tree) */
+NSString *isim_icu_resource_string(NSString *tree, NSString *locale, NSString *path) {
+    char b[BUF];
+    return str(isim_icu_resource(tree.UTF8String, locale.UTF8String, path.UTF8String, b, BUF), b);
+}
 NSString *isim_icu_relative_string(NSString *locale, double offset, int unit, int width, BOOL numeric) {
     char b[BUF];
     return str(isim_icu_relative(locale.UTF8String, offset, unit, width, numeric, b, BUF), b);
