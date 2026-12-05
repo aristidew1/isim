@@ -644,12 +644,47 @@ public struct ByteCountFormatStyle: FormatStyle, Sendable {
         self.style = style; self.allowedUnits = allowedUnits; self.spellsOutZero = spellsOutZero; self.includesActualByteCount = includesActualByteCount; self.locale = locale
     }
     public func format(_ value: Int64) -> String {
+        if !includesActualByteCount, let s = _icuFormat(value) { return s }
         let f = ByteCountFormatter()
         f.countStyle = ByteCountFormatter.CountStyle(rawValue: style.rawValue) ?? .file
         f.allowedUnits = ByteCountFormatter.Units(rawValue: UInt(allowedUnits.rawValue))
         f.allowsNonnumericFormatting = spellsOutZero
         f.includesActualByteCount = includesActualByteCount
         return f._isim_string(value, locale: locale, lowercaseK: true)
+    }
+    /// The format style's own rules, as Foundation's (swift-foundation's ByteCountFormatStyle, unlike the older
+    /// ByteCountFormatter): the largest allowed unit whose maximum size (999 bytes, 999,499 bytes, ... decimal;
+    /// 1023, 1048063, ... binary: each unit's rounding taken into account) the value does not reach, at 0 fraction
+    /// digits for bytes and kB, 1 for MB and 2 above, with ICU's unit pattern ("1 kB" for 999 bytes); zero spelled
+    /// out ("Zero kB") in the languages Foundation spells it out in. nil without ICU.
+    func _icuFormat(_ value: Int64) -> String? {
+        guard Calendar._icuAvailable else { return nil }
+        let units = allowedUnits.rawValue == 0 ? Units.all : allowedUnits
+        let names = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte", "petabyte"]
+        if spellsOutZero && value == 0 {
+            let unit = units.contains(.kb) ? 1 : 0
+            guard var s = _icuNumber(locale, "measure-unit/digital-\(names[unit])" + (unit == 0 ? " unit-width-full-name" : ""), 0) else { return nil }
+            let lang = locale.languageCode ?? ""
+            let spells = ["ar", "da", "el", "en", "fr", "hi", "hr", "id", "it", "ms", "pt", "ro", "th"].contains(lang) || (unit == 0 && ["ca", "no"].contains(lang))
+            if spells, let zero = _icuNumber(locale, "", 0), let r = s.range(of: zero) {
+                let f = NumberFormatter(); f.locale = locale; f.numberStyle = .spellOut; f.formattingContext = .beginningOfSentence
+                if let word = f.string(from: 0) { s.replaceSubrange(r, with: word) }
+            }
+            return s
+        }
+        let decimal = style == .file || style == .decimal
+        let maxSizes: [Int64] = decimal ? [999, 999_499, 999_949_999, 999_994_999_999, 999_994_999_999_999, Int64.max]
+                                        : [1023, 1_048_063, 1_073_689_395, 1_099_506_259_066, 1_125_894_409_284_485, Int64.max]
+        var best = (0...5).first { units.contains(Units(rawValue: 1 << $0)) } ?? 5
+        let magnitude = Swift.abs(Double(value))
+        for (i, size) in maxSizes.enumerated() where units.contains(Units(rawValue: 1 << i)) {
+            best = i
+            if magnitude < Double(size) { break }
+        }
+        var denominator = 1.0
+        for _ in 0..<best { denominator *= decimal ? 1000 : 1024 }
+        let precision = best <= 1 ? "." : best == 2 ? ".#" : ".##"
+        return _icuNumber(locale, "\(precision) measure-unit/digital-\(names[best])" + (best == 0 ? " unit-width-full-name" : ""), Double(value) / denominator)
     }
     public func locale(_ locale: Locale) -> Self { var s = self; s.locale = locale; return s }
 }

@@ -100,6 +100,9 @@ func check(_ ok: @autoclosure () -> Bool, _ what: String) {
         check(complete == "jeudi 29 février 2024 à 14:45:30 UTC+1", "Date.FormatStyle complete, fr_FR: CLDR's zone name (\(complete))")
         let arabic = 42.formatted(.number.locale(Locale(identifier: "ar_EG")))
         check(arabic == "٤٢", "numbers in ar_EG use Arabic-Indic digits (\(arabic))")
+        let bytes = Int64(999).formatted(.byteCount(style: .file))
+        check(bytes == "1 kB", "ByteCountFormatStyle: 999 bytes round up to 1 kB, unlike ByteCountFormatter (\(bytes))")
+        check(Int64(1_000_000_000).formatted(.byteCount(style: .decimal)) == "1 GB", "ByteCountFormatStyle: 1 GB")
         var frCal = Calendar(identifier: .gregorian); frCal.locale = fr
         var usCal = Calendar(identifier: .gregorian); usCal.locale = us
         let weeks = [frCal.firstWeekday, frCal.minimumDaysInFirstWeek, usCal.firstWeekday, usCal.minimumDaysInFirstWeek]
