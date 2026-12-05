@@ -541,12 +541,12 @@ enum _SCNHitTest {
     /// geometry under a ray from `a` toward `b` (a segment: only between them), nearest first
     static func segment(root: SCNNode, from a: SIMD3<Float>, to b: SIMD3<Float>, options o: [String: Any], segment: Bool) -> [SCNHitTestResult] {
         let first = (o[SCNHitTestOption.firstFoundOnly.rawValue] as? Bool) ?? false
-        let mode = SCNHitTestSearchMode(rawValue: (o[SCNHitTestOption.searchMode.rawValue] as? NSNumber).map { Int($0.intValue) } ?? 0) ?? .closest
+        let mode = SCNHitTestSearchMode(rawValue: (o[SCNHitTestOption.searchMode.rawValue] as? NSNumber).map { $0.intValue } ?? 0) ?? .closest
         let cull = (o[SCNHitTestOption.backFaceCulling.rawValue] as? Bool) ?? true
         let boxOnly = (o[SCNHitTestOption.boundingBoxOnly.rawValue] as? Bool) ?? false
         let ignoreHidden = (o[SCNHitTestOption.ignoreHiddenNodes.rawValue] as? Bool) ?? true
         let ignoreChildren = (o[SCNHitTestOption.ignoreChildNodes.rawValue] as? Bool) ?? false
-        let mask = (o[SCNHitTestOption.categoryBitMask.rawValue] as? NSNumber).map { Int($0.intValue) } ?? -1
+        let mask = (o[SCNHitTestOption.categoryBitMask.rawValue] as? NSNumber).map { $0.intValue } ?? -1
         let start = (o[SCNHitTestOption.rootNode.rawValue] as? SCNNode) ?? root
         var out: [SCNHitTestResult] = []
         func test(_ n: SCNNode, _ parent: simd_float4x4) {

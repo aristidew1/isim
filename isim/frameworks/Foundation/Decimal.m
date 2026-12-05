@@ -338,6 +338,10 @@ DEC_INIT(initWithInt:, int, numberWithInt) DEC_INIT(initWithInteger:, NSInteger,
 DEC_INIT(initWithLongLong:, long long, numberWithLongLong) DEC_INIT(initWithUnsignedLongLong:, unsigned long long, numberWithUnsignedLongLong)
 DEC_INIT(initWithUnsignedInteger:, NSUInteger, numberWithUnsignedInteger) DEC_INIT(initWithDouble:, double, numberWithDouble)
 DEC_INIT(initWithFloat:, float, numberWithFloat) DEC_INIT(initWithBool:, BOOL, numberWithInteger)
+DEC_INIT(initWithChar:, char, numberWithChar) DEC_INIT(initWithUnsignedChar:, unsigned char, numberWithUnsignedChar)
+DEC_INIT(initWithShort:, short, numberWithShort) DEC_INIT(initWithUnsignedShort:, unsigned short, numberWithUnsignedShort)
+DEC_INIT(initWithUnsignedInt:, unsigned int, numberWithUnsignedInt) DEC_INIT(initWithLong:, long, numberWithLong)
+DEC_INIT(initWithUnsignedLong:, unsigned long, numberWithUnsignedLong)
 + (NSDecimalNumber *)decimalNumberWithMantissa:(unsigned long long)m exponent:(short)e isNegative:(BOOL)neg { return [[self alloc] initWithMantissa:m exponent:e isNegative:neg]; }
 + (NSDecimalNumber *)decimalNumberWithDecimal:(NSDecimal)d { return [[self alloc] initWithDecimal:d]; }
 + (NSDecimalNumber *)decimalNumberWithString:(NSString *)s { return [[self alloc] initWithString:s]; }

@@ -37,19 +37,19 @@ extension String: CVarArg {
 
 // MARK: numbers <-> NSNumber
 extension Int: _ObjectiveCBridgeable {
-  public func _bridgeToObjectiveC() -> NSNumber { NSNumber(integer: self) }
-  public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int?) { result = x.integerValue }
-  public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Int?) -> Bool { result = x.integerValue; return true }
-  public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Int { s?.integerValue ?? 0 }
+  public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
+  public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int?) { result = x.intValue }
+  public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Int?) -> Bool { result = x.intValue; return true }
+  public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Int { s?.intValue ?? 0 }
 }
 extension Double: _ObjectiveCBridgeable {
-  public func _bridgeToObjectiveC() -> NSNumber { NSNumber(double: self) }
+  public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
   public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Double?) { result = x.doubleValue }
   public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Double?) -> Bool { result = x.doubleValue; return true }
   public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Double { s?.doubleValue ?? 0 }
 }
 extension Bool: _ObjectiveCBridgeable {
-  public func _bridgeToObjectiveC() -> NSNumber { NSNumber(bool: self) }
+  public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
   public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Bool?) { result = x.boolValue }
   public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Bool?) -> Bool { result = x.boolValue; return true }
   public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Bool { s?.boolValue ?? false }
@@ -339,7 +339,7 @@ public struct URL: Hashable, @unchecked Sendable, CustomStringConvertible {
   public var absoluteString: String { _ns.absoluteString ?? "" }
   public var scheme: String? { _ns.scheme }
   public var host: String? { _ns.host }
-  public var port: Int? { let n: NSNumber? = _ns.port; return n.map { Int($0.intValue) } }
+  public var port: Int? { let n: NSNumber? = _ns.port; return n.map { $0.intValue } }
   public var path: String { _ns.path ?? "" }
   public var query: String? { _ns.query }
   public var fragment: String? { _ns.fragment }

@@ -425,11 +425,11 @@ struct _WKExtError: Error {
         return out
     }
     func tab(_ id: Any?) -> (any WKWebExtensionTab)? {
-        guard let n = (id as? NSNumber).map({ Int($0.intValue) }) else { return nil }
+        guard let n = (id as? NSNumber).map({ $0.intValue }) else { return nil }
         return (objects[n] as? any WKWebExtensionTab) ?? allTabs.first { self.id($0) == n }
     }
     func windowObject(_ id: Any?) -> (any WKWebExtensionWindow)? {
-        guard let n = (id as? NSNumber).map({ Int($0.intValue) }), let ctx else { return nil }
+        guard let n = (id as? NSNumber).map({ $0.intValue }), let ctx else { return nil }
         if n == -2 { return ctx.focusedWindow }
         return (objects[n] as? any WKWebExtensionWindow) ?? ctx.openWindows.first { self.id($0) == n }
     }

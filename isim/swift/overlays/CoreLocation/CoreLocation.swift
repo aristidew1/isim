@@ -253,8 +253,8 @@ open class CLBeaconRegion: CLRegion, @unchecked Sendable {
     /// advertising data for this device as a beacon (CoreBluetooth's CBPeripheralManager takes it; isim's has no radio)
     open func peripheralData(withMeasuredPower measuredPower: NSNumber?) -> NSMutableDictionary {
         let d = NSMutableDictionary()
-        d.setObject(NSData(data: _CLBeacons.advertisement(uuid: uuid, major: UInt16(truncatingIfNeeded: major?.integerValue ?? 0), minor: UInt16(truncatingIfNeeded: minor?.integerValue ?? 0),
-                                                                              power: Int8(truncatingIfNeeded: measuredPower?.integerValue ?? -59))),
+        d.setObject(NSData(data: _CLBeacons.advertisement(uuid: uuid, major: UInt16(truncatingIfNeeded: major?.intValue ?? 0), minor: UInt16(truncatingIfNeeded: minor?.intValue ?? 0),
+                                                                              power: Int8(truncatingIfNeeded: measuredPower?.intValue ?? -59))),
                     forKey: "kCBAdvDataAppleBeaconKey" as NSString)
         return d
     }

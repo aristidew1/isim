@@ -38,7 +38,7 @@ open class CLBeaconIdentityCondition: NSObject, NSCopying, NSSecureCoding, @unch
         return o.uuid == uuid && o.major == major && o.minor == minor
     }
     open override var hash: Int {
-        var h = Hasher(); h.combine(uuid); h.combine(major?.integerValue); h.combine(minor?.integerValue)
+        var h = Hasher(); h.combine(uuid); h.combine(major?.intValue); h.combine(minor?.intValue)
         return h.finalize()
     }
     func matches(_ b: CLBeacon) -> Bool {

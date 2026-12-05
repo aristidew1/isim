@@ -166,7 +166,7 @@ final class _CLMonitorEngine: @unchecked Sendable {
                 case let c as CLMonitor.BeaconIdentityCondition:
                     let found = _CLBeacons.inRange(c.constraint)
                     state = found.isEmpty ? .unsatisfied : .satisfied
-                    if let b = found.first { refinement = CLMonitor.BeaconIdentityCondition(uuid: b.uuid, major: UInt16(truncatingIfNeeded: b.major.integerValue), minor: UInt16(truncatingIfNeeded: b.minor.integerValue)) }
+                    if let b = found.first { refinement = CLMonitor.BeaconIdentityCondition(uuid: b.uuid, major: UInt16(truncatingIfNeeded: b.major.intValue), minor: UInt16(truncatingIfNeeded: b.minor.intValue)) }
                 default:
                     state = .unmonitored
                 }

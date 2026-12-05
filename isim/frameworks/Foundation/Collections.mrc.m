@@ -84,8 +84,11 @@ NUMU(numberWithUnsignedLongLong:, unsigned long long) NUMI(numberWithInteger:, N
 + (NSNumber *)numberWithDouble:(double)v { NSNumber *n = mknum(ISIM_NUM_DBL); n->_n.d = v; return [n autorelease]; }
 /* booleans are the kCFBooleanTrue/False singletons, as on iOS (@YES == [NSNumber numberWithBool:YES]) */
 + (NSNumber *)numberWithBool:(BOOL)v { return isim_bool_number(v); }
-- (instancetype)initWithInt:(int)v { _t = ISIM_NUM_INT; _n.i = v; return self; }
-- (instancetype)initWithInteger:(NSInteger)v { _t = ISIM_NUM_INT; _n.i = v; return self; }
+#define INITI(sel, type) - (instancetype)sel(type)v { _t = ISIM_NUM_INT; _n.i = v; return self; }
+#define INITU(sel, type) - (instancetype)sel(type)v { _t = ISIM_NUM_UINT; _n.u = v; return self; }
+INITI(initWithChar:, char) INITU(initWithUnsignedChar:, unsigned char) INITI(initWithShort:, short)
+INITU(initWithUnsignedShort:, unsigned short) INITI(initWithInt:, int) INITU(initWithUnsignedInt:, unsigned int)
+INITI(initWithLong:, long) INITU(initWithUnsignedLong:, unsigned long) INITI(initWithInteger:, NSInteger)
 - (instancetype)initWithDouble:(double)v { _t = ISIM_NUM_DBL; _n.d = v; return self; }
 - (instancetype)initWithBool:(BOOL)v {
     if (object_getClass(self) != [NSNumber class]) { _t = ISIM_NUM_BOOL; _n.i = v ? 1 : 0; return self; }   /* a subclass */
@@ -102,6 +105,7 @@ NUMU(numberWithUnsignedLongLong:, unsigned long long) NUMI(numberWithInteger:, N
 - (char)charValue { return (char)[self longLongValue]; }
 - (unsigned char)unsignedCharValue { return (unsigned char)[self longLongValue]; }
 - (short)shortValue { return (short)[self longLongValue]; }
+- (unsigned short)unsignedShortValue { return (unsigned short)[self unsignedLongLongValue]; }
 - (int)intValue { return (int)[self longLongValue]; }
 - (unsigned int)unsignedIntValue { return (unsigned int)[self unsignedLongLongValue]; }
 - (long)longValue { return (long)[self longLongValue]; }
@@ -111,6 +115,7 @@ NUMU(numberWithUnsignedLongLong:, unsigned long long) NUMI(numberWithInteger:, N
 - (float)floatValue { return (float)[self doubleValue]; }
 - (BOOL)boolValue { isim_numv v = numv(self); return v.t == ISIM_NUM_DBL ? v.d != 0 : v.i != 0; }
 - (NSString *)stringValue { return [self description]; }
+- (NSString *)descriptionWithLocale:(id)locale { return [self description]; }
 - (NSString *)description {
     isim_numv v = numv(self);
     if (v.t == ISIM_NUM_DBL) {

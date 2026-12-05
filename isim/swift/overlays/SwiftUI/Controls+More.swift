@@ -52,8 +52,8 @@ func _formatterBinding<V>(_ value: Binding<V>, _ formatter: Formatter) -> _Value
         var parsed: Any?
         if let nf = formatter as? NumberFormatter, let n = nf.number(from: s) {
             switch V.self {
-            case is Int.Type: parsed = n.integerValue
-            case is Int?.Type: parsed = Optional(n.integerValue)
+            case is Int.Type: parsed = n.intValue
+            case is Int?.Type: parsed = Optional(n.intValue)
             case is Double.Type: parsed = n.doubleValue
             case is Double?.Type: parsed = Optional(n.doubleValue)
             case is Float.Type: parsed = n.floatValue

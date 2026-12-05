@@ -150,8 +150,8 @@ extension SCNGeometrySource {
     @objc(semantic) var _objcSemantic: String { semantic.rawValue }
     /// layout: vector count, float components (0 / 1), components per vector, bytes per component, offset, stride
     @objc(_isim_initWithData:semantic:layout:) convenience init(_isim data: Data, semantic: String, layout l: [NSNumber]) {
-        self.init(data: data, semantic: .init(semantic), vectorCount: Int(l[0].intValue), usesFloatComponents: l[1].boolValue,
-                  componentsPerVector: Int(l[2].intValue), bytesPerComponent: Int(l[3].intValue), dataOffset: Int(l[4].intValue), dataStride: Int(l[5].intValue))
+        self.init(data: data, semantic: .init(semantic), vectorCount: l[0].intValue, usesFloatComponents: l[1].boolValue,
+                  componentsPerVector: l[2].intValue, bytesPerComponent: l[3].intValue, dataOffset: l[4].intValue, dataStride: l[5].intValue)
     }
 }
 

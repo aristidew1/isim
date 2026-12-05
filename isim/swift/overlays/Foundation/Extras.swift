@@ -48,31 +48,56 @@ public struct UUID: Hashable, Comparable, Sendable, CustomStringConvertible, Cod
     public func encode(to encoder: Encoder) throws { var c = encoder.singleValueContainer(); try c.encode(uuidString) }
 }
 
-// MARK: - NSNumber conveniences (Apple's Swift overlay)
-
+// MARK: - NSNumber: ABI compatibility (apps built with isim 0.36 or earlier)
+// NSNumber(value:) and the int64Value ... uintValue accessors were Swift members of this overlay. They are now Apple's
+// Objective-C members under Apple's Swift names (Foundation.apinotes: initWithInteger: is init(value: Int), integerValue
+// is intValue: Int, intValue is int32Value: Int32, ...). The old entry points stay exported under their symbol names so
+// existing binaries keep running (their property descriptors cannot: abi/allowlist.txt). New code uses the imported API.
 extension NSNumber {
-    public convenience init(value: Int) { self.init(integer: value) }
-    public convenience init(value: Int8) { self.init(integer: Int(value)) }
-    public convenience init(value: Int16) { self.init(integer: Int(value)) }
-    public convenience init(value: Int32) { self.init(integer: Int(value)) }
-    public convenience init(value: Int64) { self.init(longLong: value) }
-    public convenience init(value: UInt) { self.init(unsignedInteger: value) }
-    public convenience init(value: UInt8) { self.init(unsignedInteger: UInt(value)) }
-    public convenience init(value: UInt16) { self.init(unsignedInteger: UInt(value)) }
-    public convenience init(value: UInt32) { self.init(unsignedInteger: UInt(value)) }
-    public convenience init(value: UInt64) { self.init(unsignedLongLong: value) }
-    public convenience init(value: Double) { self.init(double: value) }
-    public convenience init(value: Float) { self.init(float: value) }
-    public convenience init(value: Bool) { self.init(bool: value) }
-    public var int64Value: Int64 { longLongValue }
-    public var uint64Value: UInt64 { unsignedLongLongValue }
-    public var int32Value: Int32 { intValue }
-    public var uint32Value: UInt32 { unsignedIntValue }
-    public var int16Value: Int16 { shortValue }
-    public var int8Value: Int8 { Int8(truncatingIfNeeded: longLongValue) }
-    public var uint8Value: UInt8 { unsignedCharValue }
-    public var uint16Value: UInt16 { UInt16(truncatingIfNeeded: unsignedLongLongValue) }
-    public var uintValue: UInt { unsignedLongValue }
+    @_silgen_name("$sSo8NSNumberC10FoundationE5valueABSi_tcfC")
+    @usableFromInline static func _abi036_number(value: Int) -> NSNumber { self.init(value: value) }
+    @_silgen_name("$sSo8NSNumberC10FoundationE5valueABs4Int8V_tcfC")
+    @usableFromInline static func _abi036_number(value: Int8) -> NSNumber { self.init(value: value) }
+    @_silgen_name("$sSo8NSNumberC10FoundationE5valueABs5Int16V_tcfC")
+    @usableFromInline static func _abi036_number(value: Int16) -> NSNumber { self.init(value: value) }
+    @_silgen_name("$sSo8NSNumberC10FoundationE5valueABs5Int32V_tcfC")
+    @usableFromInline static func _abi036_number(value: Int32) -> NSNumber { self.init(value: value) }
+    @_silgen_name("$sSo8NSNumberC10FoundationE5valueABs5Int64V_tcfC")
+    @usableFromInline static func _abi036_number(value: Int64) -> NSNumber { self.init(value: value) }
+    @_silgen_name("$sSo8NSNumberC10FoundationE5valueABSu_tcfC")
+    @usableFromInline static func _abi036_number(value: UInt) -> NSNumber { self.init(value: value) }
+    @_silgen_name("$sSo8NSNumberC10FoundationE5valueABs5UInt8V_tcfC")
+    @usableFromInline static func _abi036_number(value: UInt8) -> NSNumber { self.init(value: value) }
+    @_silgen_name("$sSo8NSNumberC10FoundationE5valueABs6UInt16V_tcfC")
+    @usableFromInline static func _abi036_number(value: UInt16) -> NSNumber { self.init(value: value) }
+    @_silgen_name("$sSo8NSNumberC10FoundationE5valueABs6UInt32V_tcfC")
+    @usableFromInline static func _abi036_number(value: UInt32) -> NSNumber { self.init(value: value) }
+    @_silgen_name("$sSo8NSNumberC10FoundationE5valueABs6UInt64V_tcfC")
+    @usableFromInline static func _abi036_number(value: UInt64) -> NSNumber { self.init(value: value) }
+    @_silgen_name("$sSo8NSNumberC10FoundationE5valueABSd_tcfC")
+    @usableFromInline static func _abi036_number(value: Double) -> NSNumber { self.init(value: value) }
+    @_silgen_name("$sSo8NSNumberC10FoundationE5valueABSf_tcfC")
+    @usableFromInline static func _abi036_number(value: Float) -> NSNumber { self.init(value: value) }
+    @_silgen_name("$sSo8NSNumberC10FoundationE5valueABSb_tcfC")
+    @usableFromInline static func _abi036_number(value: Bool) -> NSNumber { self.init(value: value) }
+    @_silgen_name("$sSo8NSNumberC10FoundationE10int64Values5Int64Vvg")
+    @usableFromInline func _abi036_int64Value() -> Int64 { int64Value }
+    @_silgen_name("$sSo8NSNumberC10FoundationE11uint64Values6UInt64Vvg")
+    @usableFromInline func _abi036_uint64Value() -> UInt64 { uint64Value }
+    @_silgen_name("$sSo8NSNumberC10FoundationE10int32Values5Int32Vvg")
+    @usableFromInline func _abi036_int32Value() -> Int32 { int32Value }
+    @_silgen_name("$sSo8NSNumberC10FoundationE11uint32Values6UInt32Vvg")
+    @usableFromInline func _abi036_uint32Value() -> UInt32 { uint32Value }
+    @_silgen_name("$sSo8NSNumberC10FoundationE10int16Values5Int16Vvg")
+    @usableFromInline func _abi036_int16Value() -> Int16 { int16Value }
+    @_silgen_name("$sSo8NSNumberC10FoundationE9int8Values4Int8Vvg")
+    @usableFromInline func _abi036_int8Value() -> Int8 { int8Value }
+    @_silgen_name("$sSo8NSNumberC10FoundationE10uint8Values5UInt8Vvg")
+    @usableFromInline func _abi036_uint8Value() -> UInt8 { uint8Value }
+    @_silgen_name("$sSo8NSNumberC10FoundationE11uint16Values6UInt16Vvg")
+    @usableFromInline func _abi036_uint16Value() -> UInt16 { uint16Value }
+    @_silgen_name("$sSo8NSNumberC10FoundationE9uintValueSuvg")
+    @usableFromInline func _abi036_uintValue() -> UInt { uintValue }
 }
 // like Apple's overlay: string literals where an NSString is expected (NSCache<NSString, _> keys, ...)
 extension NSString: ExpressibleByStringLiteral, ExpressibleByUnicodeScalarLiteral, ExpressibleByExtendedGraphemeClusterLiteral {
@@ -82,9 +107,9 @@ extension NSString: ExpressibleByStringLiteral, ExpressibleByUnicodeScalarLitera
 }
 // like Apple's overlay: number literals where an NSNumber is expected (NumberFormatter.string(from: 42))
 extension NSNumber: ExpressibleByIntegerLiteral, ExpressibleByFloatLiteral, ExpressibleByBooleanLiteral {
-    public required convenience init(integerLiteral value: Int) { self.init(integer: value) }
-    public required convenience init(floatLiteral value: Double) { self.init(double: value) }
-    public required convenience init(booleanLiteral value: Bool) { self.init(bool: value) }
+    public required convenience init(integerLiteral value: Int) { self.init(value: value) }
+    public required convenience init(floatLiteral value: Double) { self.init(value: value) }
+    public required convenience init(booleanLiteral value: Bool) { self.init(value: value) }
 }
 // like Apple's overlay: collection literals where an NSArray / NSDictionary / NSOrderedSet is expected
 // (`let d: NSDictionary = ["k": 1]`, `[NSDictionary]` of dictionary literals)
@@ -104,27 +129,27 @@ extension NSDictionary: ExpressibleByDictionaryLiteral {
 }
 extension Int64: _ObjectiveCBridgeable {
     public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
-    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int64?) { result = x.longLongValue }
-    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Int64?) -> Bool { result = x.longLongValue; return true }
-    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Int64 { s?.longLongValue ?? 0 }
+    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int64?) { result = x.int64Value }
+    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Int64?) -> Bool { result = x.int64Value; return true }
+    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Int64 { s?.int64Value ?? 0 }
 }
 extension UInt64: _ObjectiveCBridgeable {
     public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
-    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt64?) { result = x.unsignedLongLongValue }
-    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt64?) -> Bool { result = x.unsignedLongLongValue; return true }
-    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> UInt64 { s?.unsignedLongLongValue ?? 0 }
+    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt64?) { result = x.uint64Value }
+    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt64?) -> Bool { result = x.uint64Value; return true }
+    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> UInt64 { s?.uint64Value ?? 0 }
 }
 extension Int32: _ObjectiveCBridgeable {
     public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
-    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int32?) { result = x.intValue }
-    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Int32?) -> Bool { result = x.intValue; return true }
-    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Int32 { s?.intValue ?? 0 }
+    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int32?) { result = x.int32Value }
+    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Int32?) -> Bool { result = x.int32Value; return true }
+    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Int32 { s?.int32Value ?? 0 }
 }
 extension UInt: _ObjectiveCBridgeable {
     public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
-    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt?) { result = x.unsignedLongValue }
-    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt?) -> Bool { result = x.unsignedLongValue; return true }
-    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> UInt { s?.unsignedLongValue ?? 0 }
+    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt?) { result = x.uintValue }
+    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt?) -> Bool { result = x.uintValue; return true }
+    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> UInt { s?.uintValue ?? 0 }
 }
 extension Int8: _ObjectiveCBridgeable {
     public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
@@ -746,15 +771,15 @@ extension Progress {
         set { if let v = newValue { __estimatedTimeRemaining = NSNumber(value: v) } else { __estimatedTimeRemaining = nil } }
     }
     public var throughput: Int? {
-        get { __throughput?.integerValue }
+        get { __throughput?.intValue }
         set { if let v = newValue { __throughput = NSNumber(value: v) } else { __throughput = nil } }
     }
     public var fileTotalCount: Int? {
-        get { __fileTotalCount?.integerValue }
+        get { __fileTotalCount?.intValue }
         set { if let v = newValue { __fileTotalCount = NSNumber(value: v) } else { __fileTotalCount = nil } }
     }
     public var fileCompletedCount: Int? {
-        get { __fileCompletedCount?.integerValue }
+        get { __fileCompletedCount?.intValue }
         set { if let v = newValue { __fileCompletedCount = NSNumber(value: v) } else { __fileCompletedCount = nil } }
     }
     /// Becomes current with the pending units while `work` runs, then resigns; returns what `work` returns.
@@ -778,7 +803,7 @@ extension NSNumber {
     }
 }
 extension Int {
-    public init(truncating number: __shared NSNumber) { self = number.integerValue }
+    public init(truncating number: __shared NSNumber) { self = number.intValue }
     public init?(exactly number: __shared NSNumber) {
         switch number._isimKind {
         case 2: guard let v = Int(exactly: number.doubleValue) else { return nil }; self = v

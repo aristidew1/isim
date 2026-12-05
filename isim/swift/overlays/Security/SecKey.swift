@@ -235,7 +235,7 @@ func _attr(_ a: [String: Any], _ k: CFString) -> Any? { a[k as String] }
 func _intAttr(_ v: Any?) -> Int? {
     if let i = v as? Int { return i }
     if let s = v as? String { return Int(s) }
-    if let n = v as? NSNumber { return Int(n.intValue) }
+    if let n = v as? NSNumber { return n.intValue }
     return nil
 }
 func _boolAttr(_ v: Any?) -> Bool { (v as? Bool) ?? (v as? NSNumber)?.boolValue ?? false }

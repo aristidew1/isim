@@ -9,6 +9,30 @@ func check(_ ok: @autoclosure () -> Bool, _ what: String) {
     if ok() { print("PASS  \(what)") } else { failures += 1; print("FAIL  \(what)") }
 }
 
+/// NSNumber under Apple's Swift names: intValue is Int (Objective-C's integerValue), int32Value is Int32 (intValue),
+/// init(value:) for every Swift number type, the factories as init(int:) ... (Xcode's SDK: orchard's compile probe
+/// nsnumber_intvalue_int32)
+func numberNameChecks() {
+    let big = NSNumber(value: Int64(1) << 40)
+    let i: Int = big.intValue, i32: Int32 = big.int32Value, i64: Int64 = big.int64Value
+    check(i == 1 << 40 && i32 == 0 && i64 == 1 << 40, "NSNumber.intValue is Int, int32Value is Int32")
+    let neg = NSNumber(value: -2)
+    let u: UInt = neg.uintValue, u8: UInt8 = neg.uint8Value, u16: UInt16 = neg.uint16Value, u32: UInt32 = neg.uint32Value, u64: UInt64 = neg.uint64Value
+    check(u == UInt.max - 1 && u8 == 254 && u16 == 65534 && u32 == UInt32.max - 1 && u64 == UInt64.max - 1, "NSNumber.uintValue ... uint64Value")
+    let i8: Int8 = NSNumber(value: 300).int8Value, i16: Int16 = NSNumber(value: 70000).int16Value
+    check(i8 == 44 && i16 == 4464, "NSNumber.int8Value / int16Value truncate like the C casts")
+    let all: [NSNumber] = [NSNumber(value: Int8(-1)), NSNumber(value: UInt8(2)), NSNumber(value: Int16(-3)), NSNumber(value: UInt16(4)),
+                           NSNumber(value: Int32(-5)), NSNumber(value: UInt32(6)), NSNumber(value: Int64(-7)), NSNumber(value: UInt64(8)),
+                           NSNumber(value: -9), NSNumber(value: UInt(10)), NSNumber(value: Float(1.5)), NSNumber(value: 2.5), NSNumber(value: true)]
+    check(all.map(\.doubleValue) == [-1, 2, -3, 4, -5, 6, -7, 8, -9, 10, 1.5, 2.5, 1] && all[12] === NSNumber(value: true), "NSNumber.init(value:) for every number type")
+    let made: [NSNumber] = [NSNumber(char: -1), NSNumber(unsignedChar: 2), NSNumber(short: -3), NSNumber(unsignedShort: 4), NSNumber(int: -5),
+                            NSNumber(unsignedInt: 6), NSNumber(longLong: -7), NSNumber(unsignedLongLong: 8), NSNumber(integer: -9),
+                            NSNumber(unsignedInteger: 10), NSNumber(float: 1.5), NSNumber(double: 2.5), NSNumber(bool: false)]
+    check(made.map(\.doubleValue) == [-1, 2, -3, 4, -5, 6, -7, 8, -9, 10, 1.5, 2.5, 0], "NSNumber factories as init(int:), init(integer:) ...")
+    check(NSDecimalNumber(string: "4.5").intValue == 4 && NSNumber(value: 7).decimalValue == Decimal(7) && NSNumber(value: 42).stringValue == "42", "NSDecimalNumber inherits Apple's names; decimalValue, stringValue")
+    check(NSDecimalNumber(value: Int8(-12)).stringValue == "-12" && NSDecimalNumber(value: UInt16(65000)).stringValue == "65000", "NSDecimalNumber(value:) is exact for every integer type")
+}
+
 /// CoreFoundation from Swift (CFURL, CFLocale, CFPreferences: managed like Apple's) and String.applyingTransform
 /// Swift collection literals for Foundation classes (Apple's overlay: NSArray / NSOrderedSet ExpressibleByArrayLiteral,
 /// NSDictionary ExpressibleByDictionaryLiteral) and ListFormatter's Swift name, string(from:)
@@ -1093,6 +1117,7 @@ func lockingChecks() {
         fileChecks()
         localeChecks()
         literalAndNameChecks()
+        numberNameChecks()
         physicalFormatterChecks(); coreFoundationChecks()
         xmlParserChecks()
         urlProtocolChecks()

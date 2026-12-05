@@ -200,7 +200,7 @@ public struct NEVPNError: CustomNSError, Hashable, Sendable {
     open var postQuantumKeyExchangeMethods: [NEVPNIKEv2PostQuantumKeyExchangeMethod] = []
     @objc(postQuantumKeyExchangeMethods) var _objcPQ: [NSNumber] {
         get { postQuantumKeyExchangeMethods.map { NSNumber(value: $0.rawValue) } }
-        set { postQuantumKeyExchangeMethods = newValue.compactMap { NEVPNIKEv2PostQuantumKeyExchangeMethod(rawValue: Int($0.intValue)) } }
+        set { postQuantumKeyExchangeMethods = newValue.compactMap { NEVPNIKEv2PostQuantumKeyExchangeMethod(rawValue: $0.intValue) } }
     }
     public override init() {}
     public func copy(with zone: NSZone? = nil) -> Any { let c = NEVPNIKEv2SecurityAssociationParameters(); c.read(plist); return c }

@@ -1176,3 +1176,16 @@ usr/lib/swift/libswiftSwiftUI.dylib _$s7SwiftUI28BorderedProminentButtonStyleV8m
 usr/lib/swift/libswiftSwiftUI.dylib _$s7SwiftUI28BorderedProminentButtonStyleV8makeBody13configurationQrAA0eF13ConfigurationV_tFQOMQ
 usr/lib/swift/libswiftSwiftUI.dylib _$s7SwiftUI28BorderedProminentButtonStyleVAA0eF0AAMc
 usr/lib/swift/libswiftSwiftUI.dylib _$s7SwiftUI28BorderedProminentButtonStyleVAA0eF0AAWP
+# 0.37 NSNumber has Apple's Swift names (Foundation.apinotes): int8Value ... uint64Value and uintValue are the imported
+# Objective-C properties (charValue ... unsignedIntegerValue) instead of overlay members. The overlay's getters stay
+# exported under their 0.36 names (Extras.swift); their property descriptors (only used by key paths such as
+# \NSNumber.int32Value) cannot be declared next to the imported properties. Apps that form such key paths must be rebuilt.
+usr/lib/swift/libswiftFoundation.dylib _$sSo8NSNumberC10FoundationE10int16Values5Int16VvpMV
+usr/lib/swift/libswiftFoundation.dylib _$sSo8NSNumberC10FoundationE10int32Values5Int32VvpMV
+usr/lib/swift/libswiftFoundation.dylib _$sSo8NSNumberC10FoundationE10int64Values5Int64VvpMV
+usr/lib/swift/libswiftFoundation.dylib _$sSo8NSNumberC10FoundationE10uint8Values5UInt8VvpMV
+usr/lib/swift/libswiftFoundation.dylib _$sSo8NSNumberC10FoundationE11uint16Values6UInt16VvpMV
+usr/lib/swift/libswiftFoundation.dylib _$sSo8NSNumberC10FoundationE11uint32Values6UInt32VvpMV
+usr/lib/swift/libswiftFoundation.dylib _$sSo8NSNumberC10FoundationE11uint64Values6UInt64VvpMV
+usr/lib/swift/libswiftFoundation.dylib _$sSo8NSNumberC10FoundationE9int8Values4Int8VvpMV
+usr/lib/swift/libswiftFoundation.dylib _$sSo8NSNumberC10FoundationE9uintValueSuvpMV

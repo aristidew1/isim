@@ -342,7 +342,7 @@ extension MLModel {
             case .double: blobs[d.name] = [v.doubleValue]; shapes[d.name] = [1]
             case .int64: blobs[d.name] = [Double(v.int64Value)]; shapes[d.name] = [1]
             case .multiArray:
-                blobs[d.name] = v.multiArrayValue?._values ?? []; shapes[d.name] = v.multiArrayValue?.shape.map(\.integerValue) ?? []
+                blobs[d.name] = v.multiArrayValue?._values ?? []; shapes[d.name] = v.multiArrayValue?.shape.map(\.intValue) ?? []
             default: throw _mlError(.featureType, "input '\(d.name)' must be a number or multi-array (isim runs neural networks on arrays)")
             }
         }
@@ -423,7 +423,7 @@ extension MLModel {
                 let outShapes = try impl.outputShapes(forInputShapes: ins.map(\.shape))
                 let outs = try outShapes.map { try MLMultiArray(shape: $0, dataType: .double) }
                 try impl.evaluate(inputs: ins, outputs: outs)
-                for (name, a) in zip(l.outputs, outs) { blobs[name] = a._values; shapes[name] = a.shape.map(\.integerValue) }
+                for (name, a) in zip(l.outputs, outs) { blobs[name] = a._values; shapes[name] = a.shape.map(\.intValue) }
                 continue
             case .unsupported:
                 throw _mlError(.generic, "isim cannot run \(l.typeName) (layer '\(l.name)'); it runs inner product, activation, softmax, batch normalization, add, multiply, flatten, reshape, concat and custom layers")
@@ -441,7 +441,7 @@ extension MLModel {
         for d in _spec.outputs where out[d.name] == nil {
             guard let v = blobs[d.name] else { throw _mlError(.generic, "no layer produces the output '\(d.name)'") }
             if d.type == .double, v.count == 1 { out[d.name] = MLFeatureValue(double: v[0]); continue }
-            let declared = d.multiArrayConstraint?.shape.map(\.integerValue) ?? []
+            let declared = d.multiArrayConstraint?.shape.map(\.intValue) ?? []
             let sh = !declared.isEmpty && declared.reduce(1, *) == v.count ? declared : (shapes[d.name].flatMap { $0.reduce(1, *) == v.count ? $0 : nil } ?? [v.count])
             let a = try MLMultiArray(shape: sh.map { NSNumber(value: $0) }, dataType: d.multiArrayConstraint?.dataType ?? .double)
             for (i, e) in v.enumerated() { a[i] = NSNumber(value: e) }

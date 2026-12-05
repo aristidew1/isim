@@ -91,7 +91,7 @@ struct _PHRecord {
         modified = (d["modified"] as? NSNumber)?.doubleValue ?? 0
         id = d["id"] as? String ?? ""; file = d["file"] as? String ?? ""
         created = (d["created"] as? NSNumber)?.doubleValue ?? 0
-        width = (d["width"] as? NSNumber)?.integerValue ?? 0; height = (d["height"] as? NSNumber)?.integerValue ?? 0
+        width = (d["width"] as? NSNumber)?.intValue ?? 0; height = (d["height"] as? NSNumber)?.intValue ?? 0
         favorite = (d["favorite"] as? NSNumber)?.boolValue ?? false; app = d["app"] as? String ?? ""
     }
     var dict: [String: Any] {
@@ -141,7 +141,7 @@ enum _PHStore {
     /// writes image data as a new asset; returns its record
     static func add(_ data: Data, ext: String, width: Int, height: Int, created: Date, id: String? = nil) -> _PHRecord? {
         var idx = index()
-        let n = (idx["next"] as? NSNumber)?.integerValue ?? 1
+        let n = (idx["next"] as? NSNumber)?.intValue ?? 1
         let name = String(format: "IMG_%04d.%@", n, ext)
         let dir = _Privacy.deviceDir("Media/DCIM/100APPLE")
         guard FileManager.default.createFile(atPath: (dir as NSString).appendingPathComponent(name), contents: data, attributes: nil) else { return nil }
@@ -726,7 +726,7 @@ final class _PHDeleteRequest: NSObject { let ids: [String]; init(_ ids: [String]
     @objc(creationRequestForAsset) open class func forAsset() -> PHAssetCreationRequest { let r = PHAssetCreationRequest(); r.creating = true; _PHChanges.add(r); return r }
     /// one photo, one video, or a Live Photo (a photo and its paired video)
     @objc open class func supportsAssetResourceTypes(_ types: [NSNumber]) -> Bool {
-        let t = Set(types.map { Int($0.intValue) })
+        let t = Set(types.map { $0.intValue })
         guard t.count == types.count else { return false }
         let photo = PHAssetResourceType.photo.rawValue, video = PHAssetResourceType.video.rawValue, paired = PHAssetResourceType.pairedVideo.rawValue
         return t == [photo] || t == [video] || t == [photo, paired]

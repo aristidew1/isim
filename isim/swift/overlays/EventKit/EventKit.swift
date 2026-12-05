@@ -178,8 +178,8 @@ enum _EKAuth {
                 monthsOfTheYear months: [NSNumber]?, weeksOfTheYear: [NSNumber]?, daysOfTheYear: [NSNumber]?, setPositions: [NSNumber]?, end: EKRecurrenceEnd?) {
         frequency = type; self.interval = interval; recurrenceEnd = end
         _r = _EKRuleRec(freq: type.rawValue, interval: interval, days: days?.map { [$0.dayOfTheWeek.rawValue, $0.weekNumber] },
-                        monthDays: monthDays?.map { Int($0.intValue) }, months: months?.map { Int($0.intValue) }, weeks: weeksOfTheYear?.map { Int($0.intValue) },
-                        yearDays: daysOfTheYear?.map { Int($0.intValue) }, positions: setPositions?.map { Int($0.intValue) })
+                        monthDays: monthDays?.map { $0.intValue }, months: months?.map { $0.intValue }, weeks: weeksOfTheYear?.map { $0.intValue },
+                        yearDays: daysOfTheYear?.map { $0.intValue }, positions: setPositions?.map { $0.intValue })
     }
     init(_ r: _EKRuleRec) {
         frequency = EKRecurrenceFrequency(rawValue: r.freq) ?? .daily; interval = max(1, r.interval); _r = r

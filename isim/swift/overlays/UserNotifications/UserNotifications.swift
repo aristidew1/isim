@@ -26,8 +26,8 @@ extension UNCalendarNotificationTrigger {
     public var dateComponents: DateComponents {
         let v = __componentValues
         var c = DateComponents()
-        c.era = v["era"]?.integerValue; c.year = v["year"]?.integerValue; c.month = v["month"]?.integerValue; c.day = v["day"]?.integerValue
-        c.hour = v["hour"]?.integerValue; c.minute = v["minute"]?.integerValue; c.second = v["second"]?.integerValue; c.weekday = v["weekday"]?.integerValue
+        c.era = v["era"]?.intValue; c.year = v["year"]?.intValue; c.month = v["month"]?.intValue; c.day = v["day"]?.intValue
+        c.hour = v["hour"]?.intValue; c.minute = v["minute"]?.intValue; c.second = v["second"]?.intValue; c.weekday = v["weekday"]?.intValue
         return c
     }
 }

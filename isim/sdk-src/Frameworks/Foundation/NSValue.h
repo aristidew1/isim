@@ -30,7 +30,46 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 #endif
 
+/* Swift names (init(value:), intValue: Int, int32Value: Int32, ...) come from Foundation.apinotes, as in Apple's SDK */
 @interface NSNumber : NSValue
+- (NSNumber *)initWithChar:(char)value;
+- (NSNumber *)initWithUnsignedChar:(unsigned char)value;
+- (NSNumber *)initWithShort:(short)value;
+- (NSNumber *)initWithUnsignedShort:(unsigned short)value;
+- (NSNumber *)initWithInt:(int)value;
+- (NSNumber *)initWithUnsignedInt:(unsigned int)value;
+- (NSNumber *)initWithLong:(long)value;
+- (NSNumber *)initWithUnsignedLong:(unsigned long)value;
+- (NSNumber *)initWithLongLong:(long long)value;
+- (NSNumber *)initWithUnsignedLongLong:(unsigned long long)value;
+- (NSNumber *)initWithFloat:(float)value;
+- (NSNumber *)initWithDouble:(double)value;
+- (NSNumber *)initWithBool:(BOOL)value;
+- (NSNumber *)initWithInteger:(NSInteger)value;
+- (NSNumber *)initWithUnsignedInteger:(NSUInteger)value;
+@property (readonly) char charValue;
+@property (readonly) unsigned char unsignedCharValue;
+@property (readonly) short shortValue;
+@property (readonly) unsigned short unsignedShortValue;
+@property (readonly) int intValue;
+@property (readonly) unsigned int unsignedIntValue;
+@property (readonly) long longValue;
+@property (readonly) unsigned long unsignedLongValue;
+@property (readonly) long long longLongValue;
+@property (readonly) unsigned long long unsignedLongLongValue;
+@property (readonly) float floatValue;
+@property (readonly) double doubleValue;
+@property (readonly) BOOL boolValue;
+@property (readonly) NSInteger integerValue;
+@property (readonly) NSUInteger unsignedIntegerValue;
+@property (readonly, copy) NSString *stringValue;
+@property (readonly) const char *objCType NS_RETURNS_INNER_POINTER;
+@property (readonly) BOOL _isim_isBool;   /* isim-private: created from a BOOL */
+- (NSComparisonResult)compare:(NSNumber *)otherNumber;
+- (BOOL)isEqualToNumber:(NSNumber *)number;
+- (NSString *)descriptionWithLocale:(nullable id)locale;
+@end
+@interface NSNumber (NSNumberCreation)
 + (NSNumber *)numberWithChar:(char)value;
 + (NSNumber *)numberWithUnsignedChar:(unsigned char)value;
 + (NSNumber *)numberWithShort:(short)value;
@@ -46,32 +85,5 @@ NS_ASSUME_NONNULL_BEGIN
 + (NSNumber *)numberWithBool:(BOOL)value;
 + (NSNumber *)numberWithInteger:(NSInteger)value;
 + (NSNumber *)numberWithUnsignedInteger:(NSUInteger)value;
-- (instancetype)initWithInt:(int)value;
-- (instancetype)initWithInteger:(NSInteger)value;
-- (instancetype)initWithDouble:(double)value;
-- (instancetype)initWithBool:(BOOL)value;
-- (instancetype)initWithLongLong:(long long)value;
-- (instancetype)initWithUnsignedLongLong:(unsigned long long)value;
-- (instancetype)initWithUnsignedInteger:(NSUInteger)value;
-- (instancetype)initWithFloat:(float)value;
-@property (readonly) char charValue;
-@property (readonly) unsigned char unsignedCharValue;
-@property (readonly) short shortValue;
-@property (readonly) int intValue;
-@property (readonly) unsigned int unsignedIntValue;
-@property (readonly) long longValue;
-@property (readonly) unsigned long unsignedLongValue;
-@property (readonly) long long longLongValue;
-@property (readonly) unsigned long long unsignedLongLongValue;
-@property (readonly) float floatValue;
-@property (readonly) double doubleValue;
-@property (readonly) const char *objCType NS_RETURNS_INNER_POINTER;
-@property (readonly) BOOL _isim_isBool;   /* isim-private: created from a BOOL */
-@property (readonly) BOOL boolValue;
-@property (readonly) NSInteger integerValue;
-@property (readonly) NSUInteger unsignedIntegerValue;
-@property (readonly, copy) NSString *stringValue;
-- (NSComparisonResult)compare:(NSNumber *)otherNumber;
-- (BOOL)isEqualToNumber:(NSNumber *)number;
 @end
 NS_ASSUME_NONNULL_END

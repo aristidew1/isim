@@ -196,7 +196,7 @@ nonisolated(unsafe) let _isimSystemEnums: [ObjectIdentifier: (Int) -> Any?] = {
 }()
 /// an Int-backed enum from its number (imported NS_ENUMs and Swift enums)
 func _isimEnum<R: RawRepresentable>(_ t: R.Type, _ n: NSNumber) -> R? {
-    if let raw = n.integerValue as? R.RawValue { return R(rawValue: raw) }
+    if let raw = n.intValue as? R.RawValue { return R(rawValue: raw) }
     if let raw = n.uintValue as? R.RawValue { return R(rawValue: raw) }
     return nil
 }
@@ -209,12 +209,12 @@ func _isimEnum<R: RawRepresentable>(_ t: R.Type, _ n: NSNumber) -> R? {
     if let n = o as? NSNumber {
         if V.self == CGFloat.self { return CGFloat(n.doubleValue) as! V }
         if V.self == Double.self { return n.doubleValue as! V }
-        if V.self == Int.self { return n.integerValue as! V }
+        if V.self == Int.self { return n.intValue as! V }
         if V.self == Bool.self { return n.boolValue as! V }
         // imported Int-backed enums (the system traits' values)
         if let r = V.self as? any RawRepresentable.Type, let v = _isimEnum(r, n) as? V { return v }
         // the system traits' imported NS_ENUMs (their RawRepresentable conformance is not found dynamically)
-        if system, let make = _isimSystemEnums[ObjectIdentifier(V.self)], let v = make(n.integerValue) as? V { return v }
+        if system, let make = _isimSystemEnums[ObjectIdentifier(V.self)], let v = make(n.intValue) as? V { return v }
     }
     if let s = o as? NSString {
         if V.self == UIContentSizeCategory.self { return UIContentSizeCategory(rawValue: s as String) as! V }

@@ -300,8 +300,8 @@ func _numberJSON(_ n: NSNumber) -> _JSON {
     if n._isim_isBool { return .bool(n.boolValue) }
     switch n.objCType.pointee {
     case CChar(UInt8(ascii: "d")), CChar(UInt8(ascii: "f")): return .double(n.doubleValue)
-    case CChar(UInt8(ascii: "Q")): return .uint(n.unsignedLongLongValue)
-    default: return .int(n.longLongValue)
+    case CChar(UInt8(ascii: "Q")): return .uint(n.uint64Value)
+    default: return .int(n.int64Value)
     }
 }
 

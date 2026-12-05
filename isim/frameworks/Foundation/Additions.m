@@ -546,11 +546,6 @@ NSStringEncodingDetectionOptionsKey const NSStringEncodingDetectionSuggestedEnco
     NSStringEncodingDetectionLossySubstitutionKey = @"NSStringEncodingDetectionLossySubstitutionKey",
     NSStringEncodingDetectionLikelyLanguageKey = @"NSStringEncodingDetectionLikelyLanguageKey";
 
-@implementation NSNumber (IsimMore)
-- (unsigned short)unsignedShortValue { return (unsigned short)self.unsignedIntValue; }
-- (NSString *)descriptionWithLocale:(id)locale { return self.description; }
-@end
-
 @implementation NSDate (NSDateCreation)
 - (instancetype)initWithTimeIntervalSinceNow:(NSTimeInterval)s { return [self initWithTimeIntervalSinceReferenceDate:[NSDate date].timeIntervalSinceReferenceDate + s]; }
 - (instancetype)initWithTimeIntervalSince1970:(NSTimeInterval)s { return [self initWithTimeIntervalSinceReferenceDate:s - 978307200.0]; }
