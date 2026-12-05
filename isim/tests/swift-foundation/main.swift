@@ -20,6 +20,8 @@ func literalAndNameChecks() {
     check(a.count == 3 && a[1] as? String == "two" && a[2] as? Double == 3.0, "NSArray array literal")
     let o: NSOrderedSet = ["x", "y", "x"]
     check(o.count == 2 && o[1] as? String == "y", "NSOrderedSet array literal (duplicates dropped)")
+    let set: NSSet = [1, 2, 2]
+    check(set.count == 2 && set.contains(2), "NSSet array literal")
     let lf = ListFormatter()
     lf.locale = Locale(identifier: "en_US")
     let joined = lf.string(from: ["a", "b", "c"])

@@ -94,6 +94,9 @@ extension NSArray: ExpressibleByArrayLiteral {
 extension NSOrderedSet: ExpressibleByArrayLiteral {
     public required convenience init(arrayLiteral elements: Any...) { self.init(array: elements) }
 }
+extension NSSet: ExpressibleByArrayLiteral {    // Xcode 16.4 compiles `let s: NSSet = [1, 2]` (orchard reference run)
+    public required convenience init(arrayLiteral elements: Any...) { self.init(array: elements) }
+}
 extension NSDictionary: ExpressibleByDictionaryLiteral {
     public required convenience init(dictionaryLiteral elements: (Any, Any)...) {
         self.init(objects: elements.map { $0.1 }, forKeys: elements.map { $0.0 as AnyObject as! NSCopying })
