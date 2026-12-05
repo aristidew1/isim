@@ -719,7 +719,17 @@ public struct PlainButtonStyle: PrimitiveButtonStyle, _BuiltinButtonStyle {
 public struct BorderlessButtonStyle: PrimitiveButtonStyle, _BuiltinButtonStyle {
     public init() {}
     public func makeBody(configuration: Configuration) -> some View { _button(configuration) }
-    var _look: _AnyButtonStyle? { _AnyButtonStyle(make: { _dimmedLabel($0) }) }
+    var _look: _AnyButtonStyle? { _AnyButtonStyle(make: { _BorderlessButtonBody(configuration: $0) }) }
+}
+/// The borderless look: the label in the tint (red for a destructive role) unless a foreground is set, dimmed while
+/// pressed (iOS draws a borderless button's title in the accent colour, like the automatic style's).
+struct _BorderlessButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\._tint) var tint
+    var body: some View {
+        let t: Color = configuration.role == .destructive ? .red : (tint ?? .accentColor)
+        return _dimmedLabel(configuration)._env { $0._foreground = $0._foreground ?? t }
+    }
 }
 public struct DefaultButtonStyle: PrimitiveButtonStyle, _BuiltinButtonStyle {
     public init() {}
