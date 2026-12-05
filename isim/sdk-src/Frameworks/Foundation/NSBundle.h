@@ -36,6 +36,8 @@ NS_ASSUME_NONNULL_BEGIN
 + (NSArray<NSString *> *)preferredLocalizationsFromArray:(NSArray<NSString *> *)localizationsArray;
 - (nullable NSString *)pathForResource:(nullable NSString *)name ofType:(nullable NSString *)ext inDirectory:(nullable NSString *)subpath forLocalization:(nullable NSString *)localizationName;
 - (NSString *)localizedStringForKey:(NSString *)key value:(nullable NSString *)value table:(nullable NSString *)tableName;
+/* isim-private: the string in the bundle localization that best matches a locale identifier (LocalizedStringResource) */
+- (NSString *)_isim_localizedStringForKey:(NSString *)key value:(nullable NSString *)value table:(nullable NSString *)tableName localization:(nullable NSString *)localeIdentifier;
 @end
 #if !defined(__swift__)   /* Objective-C only: Swift has its own Foundation API for these */
 @interface NSBundle (IsimURLs)

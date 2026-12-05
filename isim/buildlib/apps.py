@@ -979,6 +979,14 @@ def _(a):
     a.copy("FoundationTest.entitlements", f"{b}/archived-expanded-entitlements.xcent")   # its iCloud container
 
 
+@app("tests/bundles", products=["BundleTest.app"], extra_inputs=[f"tests/bundles/{l}.lproj/{f}" for l in ("en", "fr")
+                                                                 for f in ("Localizable.strings", "Localizable.stringsdict", "InfoPlist.strings")])
+def _(a):   # Bundle localizations and info dictionary, the app's containers (tests/bundles/test_bundles.py)
+    b = a.swift_app("BundleTest", ["main.swift"])
+    for d in ("en.lproj", "fr.lproj"):
+        shutil.copytree(os.path.join(a.d, d), os.path.join(b, d))
+
+
 @app("tests/libc", products=["LibcTest.app"], swift=False)
 def _(a):
     a.objc_app(["main.c"], "Info.plist", ["-framework", "Foundation"], name="LibcTest")

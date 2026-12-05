@@ -112,6 +112,7 @@ NSArray<NSString *> *isim_symbolicate(NSArray<NSNumber *> *addresses) {
 static NSMutableArray<NSBundle *> *extension_bundles;
 @interface NSBundle (IsimLookup)
 - (NSString *)_isim_lookup:(NSString *)key table:(NSString *)t;
+- (NSString *)_isim_lookup:(NSString *)key table:(NSString *)t in:(NSArray *)order;
 @end
 @implementation NSBundle { NSString *_path; NSDictionary *_info; NSMutableDictionary *_tables; }
 + (NSBundle *)mainBundle {
@@ -257,17 +258,29 @@ static NSError *bundle_error(NSBundle *b, NSInteger code, NSString *why, NSStrin
     return d;
 }
 - (NSString *)bundleIdentifier { return self.infoDictionary[@"CFBundleIdentifier"]; }
+/* like Core Foundation's: the localizations Info.plist declares (CFBundleLocalizations), then the bundle's <name>.lproj
+ * folders; the development region when there is neither */
 - (NSArray<NSString *> *)localizations {
+    @synchronized (self) {                     /* (listed once: a bundle's folders do not change while it runs) */
+        NSArray *cached = _tables[@"\x01localizations"];
+        if (cached) return cached;
+    }
     NSMutableArray *out = [NSMutableArray array];
     NSArray *declared = self.infoDictionary[@"CFBundleLocalizations"];
-    NSMutableArray *candidates = [NSMutableArray arrayWithArray:declared ?: @[]];
-    for (NSString *l in isim_preferred_languages()) { [candidates addObject:l]; [candidates addObject:[l componentsSeparatedByString:@"-"].firstObject]; }
-    for (NSString *c in @[@"Base", @"en"]) [candidates addObject:c];
-    if (self.developmentLocalization) [candidates addObject:self.developmentLocalization];
-    for (NSString *c in candidates) {
-        if ([out containsObject:c]) continue;
-        NSString *dir = [_path stringByAppendingPathComponent:[c stringByAppendingString:@".lproj"]];
-        if (access(dir.UTF8String, R_OK) == 0) [out addObject:c];
+    if ([declared isKindOfClass:[NSArray class]])
+        for (NSString *l in declared) if ([l isKindOfClass:[NSString class]] && ![out containsObject:l]) [out addObject:l];
+    NSArray *entries = [[NSFileManager.defaultManager contentsOfDirectoryAtPath:_path error:NULL] sortedArrayUsingSelector:@selector(compare:)];
+    for (NSString *e in entries) {
+        if (![e.pathExtension isEqualToString:@"lproj"] || e.length <= 6) continue;
+        NSString *l = e.stringByDeletingPathExtension;
+        BOOL dir = NO;
+        if (![out containsObject:l] && [NSFileManager.defaultManager fileExistsAtPath:[_path stringByAppendingPathComponent:e] isDirectory:&dir] && dir)
+            [out addObject:l];
+    }
+    if (!out.count && self.infoDictionary[@"CFBundleDevelopmentRegion"]) [out addObject:self.infoDictionary[@"CFBundleDevelopmentRegion"]];
+    @synchronized (self) {
+        if (!_tables) _tables = [NSMutableDictionary dictionary];
+        _tables[@"\x01localizations"] = [out copy];
     }
     return out;
 }
@@ -333,23 +346,64 @@ NSArray<NSString *> *isim_bundle_extension_paths(void) {
     }
     return hit ?: (value.length ? value : key);
 }
+/* the localization of the bundle that best matches a locale or language ("fr_FR" -> "fr"): exact, the language alone,
+ * then another region of the language; nil when the bundle has none */
+- (NSString *)_isim_localizationMatching:(NSString *)wanted {
+    if (!wanted.length) return nil;
+    NSString *norm = [wanted stringByReplacingOccurrencesOfString:@"_" withString:@"-"];
+    NSString *lang = [norm componentsSeparatedByString:@"-"].firstObject;
+    NSArray *avail = self.localizations;
+    for (NSString *a in avail)
+        if ([[a stringByReplacingOccurrencesOfString:@"_" withString:@"-"] caseInsensitiveCompare:norm] == NSOrderedSame) return a;
+    for (NSString *a in avail) if ([a caseInsensitiveCompare:lang] == NSOrderedSame) return a;
+    for (NSString *a in avail)
+        if ([[a lowercaseString] hasPrefix:[lang.lowercaseString stringByAppendingString:@"-"]] || [[a lowercaseString] hasPrefix:[lang.lowercaseString stringByAppendingString:@"_"]]) return a;
+    return nil;
+}
+/* String(localized: LocalizedStringResource): the string in the localization that matches the resource's locale */
+- (NSString *)_isim_localizedStringForKey:(NSString *)key value:(NSString *)value table:(NSString *)t localization:(NSString *)wanted {
+    NSString *loc = [self _isim_localizationMatching:wanted];
+    if (!key) return value ?: @"";
+    NSString *hit = loc ? [self _isim_lookup:key table:t in:@[NSNull.null, loc]] : nil;
+    return hit ?: [self localizedStringForKey:key value:value table:t];
+}
+/* the language a strings table is in: its folder's (<lang>.lproj, also when that folder is the bundle itself, as with
+ * Bundle(path: ".../fr.lproj")), else the localization it was looked up for */
+static NSString *table_language(NSString *path, NSString *loc, NSBundle *b) {
+    NSString *dir = path.stringByDeletingLastPathComponent.lastPathComponent;
+    if ([dir.pathExtension isEqualToString:@"lproj"] && dir.length > 6) return dir.stringByDeletingPathExtension;
+    return loc ?: b.preferredLocalizations.firstObject;
+}
 - (NSString *)_isim_lookup:(NSString *)key table:(NSString *)t {
+    /* Apple's bundle search order: global (non-localized) resources first, then the preferred localizations, then the
+     * development language */
+    NSMutableArray *order = [NSMutableArray arrayWithObject:NSNull.null];
+    [order addObjectsFromArray:self.preferredLocalizations];
+    if (self.developmentLocalization) [order addObject:self.developmentLocalization];
+    return [self _isim_lookup:key table:t in:order];
+}
+- (NSString *)_isim_lookup:(NSString *)key table:(NSString *)t in:(NSArray *)order {
     NSString *table = t.length ? t : @"Localizable";
     @synchronized (self) {
         if (!_tables) _tables = [NSMutableDictionary dictionary];
-        for (NSString *loc in [self.preferredLocalizations arrayByAddingObject:self.developmentLocalization]) {
-            NSString *cacheKey = [NSString stringWithFormat:@"%@/%@", loc, table];
+        for (id l in order) {
+            NSString *loc = l == NSNull.null ? nil : l;
+            NSString *cacheKey = [NSString stringWithFormat:@"%@/%@", loc ?: @"", table];
             /* .stringsdict (plural rules) wins over .strings, like Apple's */
             NSString *dictKey = [cacheKey stringByAppendingString:@".stringsdict"];
+            NSString *langKey = [cacheKey stringByAppendingString:@".language"];
             NSDictionary *plurals = _tables[dictKey];
             if (!plurals) {
                 NSString *path = [self pathForResource:table ofType:@"stringsdict" inDirectory:nil forLocalization:loc];
                 plurals = (path ? [NSDictionary dictionaryWithContentsOfFile:path] : nil) ?: @{};
                 _tables[dictKey] = plurals;
+                NSString *lang = path ? table_language(path, loc, self) : loc;
+                if (lang) _tables[langKey] = lang;
             }
             NSDictionary *entry = plurals[key];
+            NSString *rules = _tables[langKey] ?: loc;     /* the plural rules of the table's language */
             if ([entry isKindOfClass:[NSDictionary class]] && [entry[@"NSStringLocalizedFormatKey"] isKindOfClass:[NSString class]])
-                return isim_plural_format(entry, loc);
+                return isim_plural_format(entry, rules);
             if ([entry isKindOfClass:[NSDictionary class]]) {
                 /* device variations: the simulated device's idiom, else "other" */
                 NSDictionary *dev = entry[@"NSStringDeviceSpecificRuleType"];
@@ -358,7 +412,7 @@ NSArray<NSString *> *isim_bundle_extension_paths(void) {
                     NSString *idiom = d && !strncmp(d, "ipad", 4) ? @"ipad" : @"iphone";
                     id v = dev[idiom] ?: dev[@"other"] ?: dev[[dev.allKeys sortedArrayUsingSelector:@selector(compare:)].firstObject];
                     if ([v isKindOfClass:[NSString class]]) return v;
-                    if ([v isKindOfClass:[NSDictionary class]] && [v[@"NSStringLocalizedFormatKey"] isKindOfClass:[NSString class]]) return isim_plural_format(v, loc);
+                    if ([v isKindOfClass:[NSDictionary class]] && [v[@"NSStringLocalizedFormatKey"] isKindOfClass:[NSString class]]) return isim_plural_format(v, rules);
                 }
                 /* width variations: the widest; -variantFittingPresentationWidth: picks another */
                 NSDictionary *width = entry[@"NSStringVariableWidthRuleType"];
