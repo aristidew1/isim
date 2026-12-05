@@ -699,7 +699,8 @@ UIColor *isim_ui_accent_color(void) {
     static UIColor *accent; static BOOL looked;
     if (!looked) {
         looked = YES;
-        NSString *name = NSBundle.mainBundle.infoDictionary[@"ISIMGlobalAccentColorName"];
+        NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+        NSString *name = info[@"NSAccentColorName"] ?: info[@"ISIMGlobalAccentColorName"];   /* (isim 0.36 and older wrote its own key) */
         if ([name isKindOfClass:[NSString class]]) accent = [UIColor colorNamed:name];
         if (!accent) accent = [UIColor colorNamed:@"AccentColor"];
     }

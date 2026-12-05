@@ -120,7 +120,9 @@ public struct Color: ShapeStyle, Hashable, CustomStringConvertible, @unchecked S
     public static var accentColor: Color { Color("accent") { MainActor.assumeIsolated { _accentUIColor() } } }
 }
 @MainActor func _accentUIColor() -> UIColor {
-    if let name = Bundle.main.object(forInfoDictionaryKey: "ISIMGlobalAccentColorName") as? String, let c = UIColor(named: name) { return c }
+    // NSAccentColorName: the key actool writes (isim 0.36 and older wrote ISIMGlobalAccentColorName)
+    let name = Bundle.main.object(forInfoDictionaryKey: "NSAccentColorName") ?? Bundle.main.object(forInfoDictionaryKey: "ISIMGlobalAccentColorName")
+    if let name = name as? String, let c = UIColor(named: name) { return c }
     if let c = UIColor(named: "AccentColor") { return c }
     return .systemBlue
 }

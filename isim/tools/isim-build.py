@@ -28,8 +28,10 @@ What it does per target (dependencies first, also across the projects of a works
     settings), $(VAR) expansion, SETTING=VALUE overrides on the command line; schemes pick the targets
   * links the product (apps: MH_EXECUTE; app extensions: entry point _NSExtensionMain; frameworks:
     install name @rpath/Name.framework/Name; test bundles: MH_BUNDLE with -bundle_loader for hosted tests)
-  * Info.plist: expands $(VARS) from build settings, applies INFOPLIST_KEY_*, sets MinimumOSVersion; a generated one
-    (GENERATE_INFOPLIST_FILE) gets the versions from MARKETING_VERSION / CURRENT_PROJECT_VERSION, like Xcode
+  * Info.plist: expands $(VARS) from build settings, applies INFOPLIST_KEY_*, sets MinimumOSVersion and DTPlatformName;
+    a generated one (GENERATE_INFOPLIST_FILE) gets the versions from MARKETING_VERSION / CURRENT_PROJECT_VERSION,
+    CFBundleDevelopmentRegion (the project's development region) and, for applications, LSRequiresIPhoneOS, like
+    Xcode; applications get a PkgInfo file
   * resources: .xcstrings -> <lang>.lproj/<Table>.strings, .strings/.lproj copied,
     .xcassets -> <bundle>/isim-assets.json + images (isim's asset format; NOT Apple's Assets.car),
     .storyboard / .xib -> <Name>.storyboardc / <Name>.nib (isim's IB archive format, NOT Apple's compiled
@@ -65,7 +67,8 @@ What it does per target (dependencies first, also across the projects of a works
     calling other macOS-only tools). CocoaPods' "[CP]" phases are
     replaced by isim's own embedding of the frameworks and resource bundles the Pods project builds
 
-It never writes Xcode/SDK identity keys (DTXcode, DTSDKName, ...): products are honest isim builds.
+It never writes Xcode/SDK identity keys (DTXcode, DTXcodeBuild, DTSDKName, DTSDKBuild, DTPlatformVersion, DTPlatformBuild,
+DTCompiler, BuildMachineOSBuild): products are honest isim builds.
 """
 import argparse
 import json
@@ -2062,10 +2065,16 @@ def make_info_plist(target, settings, bundle, extra_localizations, package_type=
                     info.setdefault(GENERATED_KEYS[key][0], GENERATED_KEYS[key][1]())
                 continue
             info.setdefault(key, {'YES': True, 'NO': False}.get(v, v) if isinstance(v, str) else v)
-    if settings.get('GENERATE_INFOPLIST_FILE') == 'YES':   # Xcode always writes the versions into a generated Info.plist
-        for key, setting in (('CFBundleShortVersionString', 'MARKETING_VERSION'), ('CFBundleVersion', 'CURRENT_PROJECT_VERSION')):
+    if settings.get('GENERATE_INFOPLIST_FILE') == 'YES':
+        # the keys Xcode writes into a generated Info.plist (swift-build's InfoPlistProcessor, defaultInfoPlistContent):
+        # the versions, the development region (DEVELOPMENT_LANGUAGE: the project's developmentRegion) and, for iOS
+        # applications, LSRequiresIPhoneOS
+        for key, setting in (('CFBundleShortVersionString', 'MARKETING_VERSION'), ('CFBundleVersion', 'CURRENT_PROJECT_VERSION'),
+                             ('CFBundleDevelopmentRegion', 'DEVELOPMENT_LANGUAGE')):
             if settings.get(setting):
                 info.setdefault(key, str(settings[setting]))
+        if package_type == 'APPL':
+            info.setdefault('LSRequiresIPhoneOS', True)
     info.setdefault('CFBundleExecutable', settings['EXECUTABLE_NAME'])
     info.setdefault('CFBundleIdentifier', settings.get('PRODUCT_BUNDLE_IDENTIFIER', ''))
     info.setdefault('CFBundleName', settings['PRODUCT_NAME'])
@@ -2073,25 +2082,41 @@ def make_info_plist(target, settings, bundle, extra_localizations, package_type=
     if package_type:
         info.setdefault('CFBundlePackageType', package_type)
     info['MinimumOSVersion'] = settings.get('IPHONEOS_DEPLOYMENT_TARGET', '15.0')
+    # the platform's keys (Xcode adds its platform's AdditionalInfo): the platform built for, iphonesimulator. Its SDK,
+    # Xcode and build-machine keys (DTSDKName, DTSDKBuild, DTPlatformVersion, DTPlatformBuild, DTXcode, DTXcodeBuild,
+    # DTCompiler, BuildMachineOSBuild) are left out: they would name Apple's SDK and tools, which built nothing here
     info['CFBundleSupportedPlatforms'] = ['iPhoneSimulator']
+    info.setdefault('DTPlatformName', settings.get('PLATFORM_NAME') or 'iphonesimulator')
     if 'TARGETED_DEVICE_FAMILY' in settings:
         info['UIDeviceFamily'] = [int(x) for x in str(settings['TARGETED_DEVICE_FAMILY']).split(',') if x.strip()]
     if settings.get('ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME'):
-        info['ISIMGlobalAccentColorName'] = settings['ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME']   # isim-private key
-    if extra_localizations and 'CFBundleLocalizations' not in info:
-        info['CFBundleLocalizations'] = sorted(extra_localizations)
+        # what actool adds for --accent-color (UIKit reads it for the app's default tint)
+        info['NSAccentColorName'] = settings['ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME']
+    # (no CFBundleLocalizations: like Xcode's, the bundle's localizations are its .lproj folders)
     info['ISIMBuild'] = {'tool': 'isim build', 'configuration': settings['CONFIGURATION'],
                          'note': 'Built on Linux by isim with a self-authored SDK; not an Xcode build.'}
     with open(os.path.join(bundle, 'Info.plist'), 'wb') as f:
         plistlib.dump(info, f)
+    # PkgInfo: the package type and signature (CFBundleSignature, "????" when there is none), as Xcode writes it for
+    # applications (GENERATE_PKGINFO_FILE defaults to YES for application targets)
+    pkginfo = os.path.join(bundle, 'PkgInfo')
+    if str(settings.get('GENERATE_PKGINFO_FILE', 'YES' if package_type == 'APPL' else 'NO')).upper() == 'YES':
+        four = lambda v: v if isinstance(v, str) and len(v.encode('mac_roman', 'replace')) == 4 else '????'
+        with open(pkginfo, 'wb') as f:
+            f.write((four(info.get('CFBundlePackageType')) + four(info.get('CFBundleSignature'))).encode('mac_roman', 'replace'))
+    elif os.path.exists(pkginfo):
+        os.remove(pkginfo)
     return info
 
 
 
 # INFOPLIST_KEY_<Key>_Generation = YES (Xcode's iOS App template): the Info.plist key Xcode generates in its place
+# (the values Xcode 26.3 writes, as read from the Info.plist of apps it built: UISceneConfigurations is there, empty,
+# and the launch screen dictionary holds an empty UILaunchScreen dictionary, which gives the system background)
 GENERATED_KEYS = {
-    'UIApplicationSceneManifest_Generation': ('UIApplicationSceneManifest', lambda: {'UIApplicationSupportsMultipleScenes': True}),
-    'UILaunchScreen_Generation': ('UILaunchScreen', dict),     # an empty launch screen: the system background
+    'UIApplicationSceneManifest_Generation': ('UIApplicationSceneManifest',
+                                              lambda: {'UIApplicationSupportsMultipleScenes': True, 'UISceneConfigurations': {}}),
+    'UILaunchScreen_Generation': ('UILaunchScreen', lambda: {'UILaunchScreen': {}}),
 }
 
 
@@ -2197,6 +2222,17 @@ class Builder:
         if pkg:
             s.setdefault('PRODUCT_BUNDLE_PACKAGE_TYPE', pkg)        # (Xcode's, for Info.plists that use it)
         return s
+
+    @staticmethod
+    def swift_objc_header(s):
+        """The Objective-C header Xcode generates for a Swift target (swift-build's generatedObjectiveCHeaderOutputPath):
+        none when SWIFT_OBJC_INTERFACE_HEADER_NAME is empty, else in SWIFT_OBJC_INTERFACE_HEADER_DIR when set, else in
+        DERIVED_FILE_DIR. (Xcode writes a framework's installed header straight into its Headers; isim writes it here
+        and copies it there.)"""
+        name = s.get('SWIFT_OBJC_INTERFACE_HEADER_NAME', '')
+        if not name:
+            return None
+        return os.path.join(s.get('SWIFT_OBJC_INTERFACE_HEADER_DIR') or s['DERIVED_FILE_DIR'], name)
 
     def swift_opt_flags(self, s=None):
         level = (s or {}).get('SWIFT_OPTIMIZATION_LEVEL') or ('-Onone' if self.configuration == 'Debug' else '-O')
