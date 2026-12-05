@@ -311,4 +311,16 @@ func asyncTests() {
     }
     check(waitFor { result != nil && bgName != nil }, "async perform / performBackgroundTask complete")
     check(result == 1 && bgName == "Async", "async perform returns the block's value")
+
+    // an exception raised in an async function (a fetch the SQLite store refuses, as a SwiftUI .task's fetch would):
+    // recording its call stack stops at the Swift async frame instead of crashing, and it can be caught
+    var reason: String?
+    Task { @MainActor in
+        await Task.yield()
+        let r = NSFetchRequest<Author>(entityName: "Author"); r.predicate = NSPredicate(format: "born BETWEEN %@", [Date(), Date()] as NSArray)
+        let e = CDTCatchException { _ = try? c.viewContext.fetch(r) }
+        reason = e?.reason ?? "no exception"
+    }
+    check(waitFor { reason != nil } && reason?.contains("constantValue]: unrecognized selector") == true,
+          "an NSException raised in an async task is recorded and caught (\(reason ?? "nil"))")
 }
