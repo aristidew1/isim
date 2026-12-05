@@ -115,7 +115,17 @@ INITI(initWithLong:, long) INITU(initWithUnsignedLong:, unsigned long) INITI(ini
 - (float)floatValue { return (float)[self doubleValue]; }
 - (BOOL)boolValue { isim_numv v = numv(self); return v.t == ISIM_NUM_DBL ? v.d != 0 : v.i != 0; }
 - (NSString *)stringValue { return [self description]; }
-- (NSString *)descriptionWithLocale:(id)locale { return [self description]; }
+/* Apple's documented formats per type (%i, %u, %hi, %lli, %0.7g for float, %0.16g for double ...), through
+   initWithFormat:locale:; without a locale, -description */
+- (NSString *)descriptionWithLocale:(id)locale {
+    if (!locale) return [self description];
+    isim_numv v = numv(self);
+    const char *t = [self objCType];
+    if (v.t == ISIM_NUM_DBL)
+        return [[[NSString alloc] initWithFormat:(t[0] == 'f' ? @"%0.7g" : @"%0.16g") locale:locale, v.d] autorelease];
+    if (v.t == ISIM_NUM_UINT) return [[[NSString alloc] initWithFormat:@"%llu" locale:locale, v.u] autorelease];
+    return [[[NSString alloc] initWithFormat:@"%lli" locale:locale, v.i] autorelease];
+}
 - (NSString *)description {
     isim_numv v = numv(self);
     if (v.t == ISIM_NUM_DBL) {

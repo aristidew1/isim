@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <pthread.h>
 #include "isim_foundation.h"
+#include "isim_locale.h"
 
 /* ---------------- UTF helpers ---------------- */
 NSUInteger isim_utf16_length(const char *s, NSUInteger n) {
@@ -232,8 +233,59 @@ static int arg_type(const fspec_t *s) {
     default: return FA_NONE;
     }
 }
-NSString *isim_format(NSString *fmt, va_list ap) {
+/* A number printf wrote in the C locale, written for a locale: its decimal separator, and its grouping separator in the
+ * integer digits (groups of 3, Indian 3-then-2 grouping, no grouping below the minimum grouping digits, as its number
+ * formatter does). Apple formats the numeric conversions this way when a format has a locale (initWithFormat:locale:,
+ * localizedStringWithFormat:). Infinities and NaN are left as printf writes them. The width pads the result. */
+typedef struct { const char *dec, *grp; int minGroup, indian; } fmt_locale_t;
+static NSUInteger utf8_chars(const char *s, NSUInteger n) { NSUInteger k = 0; for (NSUInteger i = 0; i < n; i++) if ((s[i] & 0xC0) != 0x80) k++; return k; }
+static void add_localized_number(buf_t *out, const char *s, const fmt_locale_t *L, int width, BOOL left, BOOL zero) {
+    buf_t b = {0}; buf_add(&b, "", 0);
+    const char *p = s;
+    if (*p == '-' || *p == '+' || *p == ' ') p++;
+    NSUInteger signLen = (NSUInteger)(p - s);
+    buf_add(&b, s, signLen);
+    const char *q = p; while (isdigit((unsigned char)*q)) q++;
+    NSUInteger n = (NSUInteger)(q - p);
+    if (!n) buf_add(&b, p, strlen(p));                                     /* inf, nan */
+    else {
+        if (zero && !left && width > 0) {                                  /* %08.2f: zeros after the sign, ungrouped */
+            NSUInteger rest = utf8_chars(q, strlen(q)) + (*q == '.' ? utf8_chars(L->dec, strlen(L->dec)) - 1 : 0);
+            for (NSUInteger k = signLen + n + rest; k < (NSUInteger)width; k++) buf_add(&b, "0", 1);
+            width = 0;
+        }
+        BOOL group = L->grp && *L->grp && n >= 3 + (NSUInteger)(L->minGroup > 0 ? L->minGroup : 1);
+        for (NSUInteger i = 0; i < n; i++) {
+            NSUInteger left_digits = n - i;                                 /* digits from here to the end */
+            if (group && i > 0) {
+                BOOL sep = L->indian ? (left_digits == 3 || (left_digits > 3 && (left_digits - 3) % 2 == 0)) : left_digits % 3 == 0;
+                if (sep) buf_add(&b, L->grp, strlen(L->grp));
+            }
+            buf_add(&b, p + i, 1);
+        }
+        if (*q == '.') { buf_add(&b, L->dec, strlen(L->dec)); q++; }
+        buf_add(&b, q, strlen(q));
+    }
+    NSUInteger chars = utf8_chars(b.b, b.n);
+    if (!left) for (NSUInteger k = chars; (int)k < width; k++) buf_add(out, " ", 1);
+    buf_add(out, b.b, b.n);
+    if (left) for (NSUInteger k = chars; (int)k < width; k++) buf_add(out, " ", 1);
+    free(b.b);
+}
+static BOOL format_locale(id locale, fmt_locale_t *L) {
+    if (![locale isKindOfClass:[NSLocale class]]) return NO;                /* nil: the system locale (C formatting) */
+    NSString *ident = [(NSLocale *)locale localeIdentifier];
+    if (!ident.length) { L->dec = "."; L->grp = ","; L->minGroup = 1; L->indian = 0; return YES; }   /* the root locale */
+    const isim_region_t *r = isim_region(ident);
+    if (!r) return NO;
+    L->dec = r->decimal ? r->decimal : "."; L->grp = r->group; L->minGroup = r->minGroup; L->indian = r->indian;
+    return YES;
+}
+
+NSString *isim_format(NSString *fmt, va_list ap) { return isim_format_locale(fmt, nil, ap); }
+NSString *isim_format_locale(NSString *fmt, id locale, va_list ap) {
     NSUInteger fn; const char *f = [fmt _isim_bytes:&fn];
+    fmt_locale_t loc; BOOL localized = format_locale(locale, &loc);
     enum { MAXA = 64 };
     int types[MAXA] = {0}; int nargs = 0, seq = 0;
     /* plural formats: argument types of %#@var@ come from the .stringsdict entry (NSStringFormatValueTypeKey) */
@@ -281,7 +333,7 @@ NSString *isim_format(NSString *fmt, va_list ap) {
             default: return (double)vp[p].ll;
             }
         }, &expanded);
-        if (expanded) return isim_format(plain, ap);
+        if (expanded) return isim_format_locale(plain, locale, ap);
     }
     /* pass 2: format */
     buf_t out = {0}; buf_add(&out, "", 0);
@@ -305,18 +357,39 @@ NSString *isim_format(NSString *fmt, va_list ap) {
         switch (sp.conv) {
         case '@': {
             id o = (id)v.p;
-            const char *s = o ? [[o description] UTF8String] : "(null)";
+            /* with a locale, an object that describes itself for one does (NSNumber, NSDecimalNumber, NSDate, collections) */
+            NSString *d = localized && [o respondsToSelector:@selector(descriptionWithLocale:)] ? [o descriptionWithLocale:locale] : [o description];
+            const char *s = o ? [d UTF8String] : "(null)";
             if (width < 0 && prec < 0) buf_add(&out, s, strlen(s));
             else { spec[n++] = 's'; spec[n] = 0; w = snprintf(tmp, sizeof tmp, spec, s); buf_add(&out, tmp, w < (int)sizeof tmp ? w : (int)sizeof tmp - 1); }
             break; }
-        case 'd': case 'i': spec[n++] = 'l'; spec[n++] = 'l'; spec[n++] = sp.conv; spec[n] = 0;
-            w = snprintf(tmp, sizeof tmp, spec, sp.lng == -1 ? (long long)(short)v.ll : v.ll); buf_add(&out, tmp, w < (int)sizeof tmp ? w : (int)sizeof tmp - 1); break;
-        case 'u': case 'o': case 'x': case 'X': spec[n++] = 'l'; spec[n++] = 'l'; spec[n++] = sp.conv; spec[n] = 0;
-            w = snprintf(tmp, sizeof tmp, spec, v.ull); buf_add(&out, tmp, w < (int)sizeof tmp ? w : (int)sizeof tmp - 1); break;
-        case 'f': case 'F': case 'e': case 'E': case 'g': case 'G': case 'a': case 'A':
+        case 'd': case 'i': case 'u': case 'f': case 'F': case 'e': case 'E': case 'g': case 'G':
+            if (localized) {   /* the conversion without its width and the '-' / '0' flags, then localized and padded */
+                BOOL left = NO, zero = NO; n = 0; spec[n++] = '%';
+                for (int k = 0; k < sp.flagsN; k++) { if (sp.flags[k] == '-') left = YES; else if (sp.flags[k] == '0') zero = YES; else if (sp.flags[k] != '\'') spec[n++] = sp.flags[k]; }
+                if (prec >= 0) n += snprintf(spec + n, 16, ".%d", prec);
+                if (sp.conv == 'd' || sp.conv == 'i') { spec[n++] = 'l'; spec[n++] = 'l'; spec[n++] = sp.conv; spec[n] = 0; snprintf(tmp, sizeof tmp, spec, sp.lng == -1 ? (long long)(short)v.ll : v.ll); }
+                else if (sp.conv == 'u') { spec[n++] = 'l'; spec[n++] = 'l'; spec[n++] = 'u'; spec[n] = 0; snprintf(tmp, sizeof tmp, spec, sp.lng == -1 ? (unsigned long long)(unsigned short)v.ull : v.ull); }
+                else if (sp.lng == 3) { spec[n++] = 'L'; spec[n++] = sp.conv; spec[n] = 0; snprintf(tmp, sizeof tmp, spec, v.ld); }
+                else { spec[n++] = sp.conv; spec[n] = 0; snprintf(tmp, sizeof tmp, spec, v.d); }
+                add_localized_number(&out, tmp, &loc, width, left, zero);
+                break;
+            }
+            if (sp.conv == 'd' || sp.conv == 'i') {
+                spec[n++] = 'l'; spec[n++] = 'l'; spec[n++] = sp.conv; spec[n] = 0;
+                w = snprintf(tmp, sizeof tmp, spec, sp.lng == -1 ? (long long)(short)v.ll : v.ll); buf_add(&out, tmp, w < (int)sizeof tmp ? w : (int)sizeof tmp - 1); break;
+            }
+            if (sp.conv == 'u') {
+                spec[n++] = 'l'; spec[n++] = 'l'; spec[n++] = 'u'; spec[n] = 0;
+                w = snprintf(tmp, sizeof tmp, spec, v.ull); buf_add(&out, tmp, w < (int)sizeof tmp ? w : (int)sizeof tmp - 1); break;
+            }
+            __attribute__((fallthrough));   /* the floating-point conversions */
+        case 'a': case 'A':
             if (sp.lng == 3) { spec[n++] = 'L'; spec[n++] = sp.conv; spec[n] = 0; w = snprintf(tmp, sizeof tmp, spec, v.ld); }
             else { spec[n++] = sp.conv; spec[n] = 0; w = snprintf(tmp, sizeof tmp, spec, v.d); }
             buf_add(&out, tmp, w < (int)sizeof tmp ? w : (int)sizeof tmp - 1); break;
+        case 'o': case 'x': case 'X': spec[n++] = 'l'; spec[n++] = 'l'; spec[n++] = sp.conv; spec[n] = 0;
+            w = snprintf(tmp, sizeof tmp, spec, v.ull); buf_add(&out, tmp, w < (int)sizeof tmp ? w : (int)sizeof tmp - 1); break;
         case 'c': { char c = (char)v.ll; buf_add(&out, &c, 1); break; }
         case 'C': { char e[4]; NSUInteger k = encode_utf8((uint32_t)v.ll, e); buf_add(&out, e, k); break; }
         case 's': {
@@ -421,6 +494,21 @@ NSString *isim_format(NSString *fmt, va_list ap) {
 - (instancetype)initWithUTF8String:(const char *)s { if (!s) { [self release]; return nil; } return [self initWithBytes:s length:strlen(s) encoding:NSUTF8StringEncoding]; }
 - (instancetype)initWithFormat:(NSString *)format, ... {
     va_list ap; va_start(ap, format); id s = [self initWithFormat:format arguments:ap]; va_end(ap); return s;
+}
+- (instancetype)initWithFormat:(NSString *)format locale:(id)locale arguments:(va_list)ap {
+    NSString *s = isim_format_locale(format, locale, ap);
+    if ([self isKindOfClass:[NSMutableString class]]) { [(NSMutableString *)self setString:s]; [s release]; return self; }
+    [self release];
+    return s;
+}
+- (instancetype)initWithFormat:(NSString *)format locale:(id)locale, ... {
+    va_list ap; va_start(ap, locale); id s = [self initWithFormat:format locale:locale arguments:ap]; va_end(ap); return s;
+}
++ (instancetype)localizedStringWithFormat:(NSString *)format, ... {
+    va_list ap; va_start(ap, format);
+    id s = [[self alloc] initWithFormat:format locale:[NSLocale currentLocale] arguments:ap];
+    va_end(ap);
+    return [s autorelease];
 }
 - (instancetype)initWithFormat:(NSString *)format arguments:(va_list)ap {
     NSString *s = isim_format(format, ap);

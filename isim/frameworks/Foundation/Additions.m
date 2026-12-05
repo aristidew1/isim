@@ -285,18 +285,6 @@ static BOOL builtin_bytes(NSValue *v, void *out, NSUInteger size) {
     if (freeBuffer) free(bytes);
     return self;
 }
-- (instancetype)initWithFormat:(NSString *)format locale:(id)locale, ... {
-    va_list ap; va_start(ap, locale);
-    self = [self initWithFormat:format arguments:ap];
-    va_end(ap);
-    return self;
-}
-+ (instancetype)localizedStringWithFormat:(NSString *)format, ... {
-    va_list ap; va_start(ap, format);
-    NSString *s = [[self alloc] initWithFormat:format arguments:ap];
-    va_end(ap);
-    return s;
-}
 - (NSString *)stringByAddingPercentEscapesUsingEncoding:(NSStringEncoding)enc {
     NSMutableCharacterSet *ok = [NSMutableCharacterSet new];
     [ok formUnionWithCharacterSet:[NSCharacterSet URLQueryAllowedCharacterSet]];
@@ -342,7 +330,6 @@ static NSStringEncoding str_detect(NSData *d, NSString **out) {
 - (instancetype)initWithContentsOfFile:(NSString *)path usedEncoding:(NSStringEncoding *)enc error:(NSError **)error {
     return [self initWithContentsOfURL:[NSURL fileURLWithPath:path] usedEncoding:enc error:error];
 }
-- (instancetype)initWithFormat:(NSString *)format locale:(id)locale arguments:(va_list)args { return [self initWithFormat:format arguments:args]; }
 - (NSRange)rangeOfComposedCharacterSequencesForRange:(NSRange)r {
     if (r.length == 0) return [self rangeOfComposedCharacterSequenceAtIndex:r.location];
     NSRange a = [self rangeOfComposedCharacterSequenceAtIndex:r.location], b = [self rangeOfComposedCharacterSequenceAtIndex:NSMaxRange(r) - 1];
