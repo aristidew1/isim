@@ -1876,7 +1876,7 @@ class Packages:
             defines, flags, headers = self.settings_of(t, 'c')
             cflags = ['-I', include, '-I', src] + [f for h in headers for f in ('-I', os.path.join(src, h))]
             cflags += [f'-D{d}' for d in defines] + deps['cc_flags']
-            cflags += ['-DSWIFT_PACKAGE=1'] + (['-DDEBUG=1'] if self.b.configuration == 'Debug' else [])
+            cflags += ['-DSWIFT_PACKAGE=1'] + (['-DDEBUG=1', '-g'] if self.b.configuration == 'Debug' else [])
             for f in csrc:
                 o = os.path.join(objdir, os.path.basename(f) + '.o')
                 lang = ['-fno-objc-arc'] if f.endswith(('.m', '.mm')) else []     # SwiftPM: no ARC unless asked
@@ -1910,7 +1910,7 @@ class Packages:
                    '-I', modules, '-emit-module', '-emit-module-path', os.path.join(modules, tname + '.swiftmodule'),
                    '-wmo', '-c', '-o', obj] + self.b.swift_opt_flags() + deps['swift_flags'] + flags
             if self.b.configuration == 'Debug':
-                cmd += ['-D', 'DEBUG', '-enable-testing']
+                cmd += ['-D', 'DEBUG', '-enable-testing', '-g']           # -g: debug info, as Xcode builds packages
             for d in defines:
                 cmd += ['-D', d]
             log(f'{tname}: package target ({len(swift)} Swift files)')
@@ -2455,6 +2455,7 @@ class Builder:
         self.copy_phases(target, s, path, before_link=True)
 
         swift_header = None
+        ast_path = None
         if swift:
             obj = os.path.join(objdir, f'{module}.o')
             cmd = [ISIM, 'swiftc', '-module-name', module, '-wmo', '-c', '-o', obj, '-I', self.modules_dir, '-F', out]
@@ -2462,6 +2463,8 @@ class Builder:
                 cmd.append('-parse-as-library')                     # Xcode does the same when there is no main.swift
             sv = str(s.get('SWIFT_VERSION', '5')).split('.')[0]
             cmd += ['-swift-version', sv] + self.swift_opt_flags(s)
+            if self.configuration == 'Debug':
+                cmd.append('-g')                                    # debug info, as for C below (isim debug, LLDB)
             if str(s.get('SWIFT_ENABLE_BARE_SLASH_REGEX', 'NO')).upper() == 'YES' and sv < '6':
                 cmd.append('-enable-bare-slash-regex')              # Swift 6 has /regex/ literals on by default
             if s.get('ENABLE_TESTABILITY') == 'YES' and (target.name in self.testing or kind not in ('app', 'appex')):
@@ -2490,6 +2493,11 @@ class Builder:
                 cmd += ['-emit-objc-header-path', swift_header]
                 if '-emit-module' not in cmd:            # else swiftc leaves a temporary <Module>-1.swiftmodule in the cwd
                     cmd += ['-emit-module', '-emit-module-path', os.path.join(objdir, module + '.swiftmodule')]
+            if self.configuration == 'Debug' and '-emit-module' not in cmd:
+                # the module LLDB imports to evaluate Swift expressions in the app's frames (the link names it: below)
+                cmd += ['-emit-module', '-emit-module-path', os.path.join(objdir, module + '.swiftmodule')]
+            if self.configuration == 'Debug':
+                ast_path = cmd[cmd.index('-emit-module-path') + 1]
             bridging = s.get('SWIFT_OBJC_BRIDGING_HEADER')
             if bridging and not is_framework:
                 bpath = bridging if os.path.isabs(bridging) else os.path.join(target.p.root, bridging)
@@ -2543,6 +2551,9 @@ class Builder:
         elif kind not in ('bundle', 'stickers') or objs:
             exe = os.path.join(path, s['EXECUTABLE_NAME']) if wrapper else path
             link = [ISIM, 'cc'] + objs + ['-o', exe, '-F', out] + deps['link']
+            if ast_path:
+                # as in Xcode's Debug builds: the Swift module's path in the executable (N_AST), for LLDB's expressions
+                link.append('-Wl,-add_ast_path,' + ast_path)
             for fw in ['Foundation', 'UIKit']:
                 link += ['-framework', fw]
             products = {p for p, _ in target.package_products()}
