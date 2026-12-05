@@ -5,6 +5,8 @@
 /* Foundation implements the iOS 18 / 26 calendar units it declares */
 #pragma clang diagnostic ignored "-Wunguarded-availability-new"
 #include "isim_locale.h"
+#include "isim_foundation.h"
+#include <isim_host.h>
 #include <ctype.h>
 #include <string.h>
 #include <math.h>
@@ -687,10 +689,27 @@ static NSString *remove_dot_segments(NSString *path) {
 
 @implementation NSTimeZone (NSTimeZoneNames)
 - (BOOL)isDaylightSavingTime { return [self isDaylightSavingTimeForDate:[NSDate date]]; }
-/* the zone's name through the date formatter's zone patterns, at a date in (or out of) daylight saving time */
+/* the zone's name. With ICU, as Foundation (swift-foundation's _TimeZoneICU.localizedName): the standard and daylight
+ * names (long and short) are ICU's time zone display names, the generic ones a date format "vvvv" / "v" of now; a nil
+ * locale is ICU's root locale. Without ICU, the date formatter's zone patterns at a date in (or out of) daylight
+ * saving time. */
 - (NSString *)localizedName:(NSTimeZoneNameStyle)style locale:(NSLocale *)locale {
     static NSString *const patterns[] = { @"zzzz", @"z", @"zzzz", @"z", @"vvvv", @"v" };
     if ((NSUInteger)style >= 6) return nil;
+    if (isim_icu_on()) {
+        NSString *loc = locale.localeIdentifier ?: @"", *zone = self.name;
+        /* a fixed offset (_TimeZoneGMTICU): "UTC" is Foundation's GMT zone; generic names are the standard ones */
+        BOOL fixed = [zone isEqualToString:@"UTC"] || [zone isEqualToString:@"GMT"] || [zone hasPrefix:@"GMT+"] || [zone hasPrefix:@"GMT-"];
+        if ([zone isEqualToString:@"UTC"]) zone = @"GMT";
+        char b[256];
+        if (fixed && style >= NSTimeZoneNameStyleGeneric) style = style == NSTimeZoneNameStyleGeneric ? NSTimeZoneNameStyleStandard : NSTimeZoneNameStyleShortStandard;
+        if (style <= NSTimeZoneNameStyleShortDaylightSaving) {   /* UCAL_STANDARD, _SHORT_STANDARD, _DST, _SHORT_DST */
+            if (isim_icu_tz_name(zone.UTF8String, loc.UTF8String, (int)style, b, sizeof b) > 0) return @(b);
+        } else {
+            NSString *s = isim_icu_date_format_string(loc, self.name, patterns[style], [NSDate date]);
+            if (s.length) return s;
+        }
+    }
     NSDate *jan = [NSDate dateWithTimeIntervalSince1970:1704067200], *jul = [NSDate dateWithTimeIntervalSince1970:1719792000];   /* 2024-01-01, 2024-07-01 */
     BOOL wantDST = style == NSTimeZoneNameStyleDaylightSaving || style == NSTimeZoneNameStyleShortDaylightSaving;
     NSDate *at = [self isDaylightSavingTimeForDate:jan] == wantDST ? jan : [self isDaylightSavingTimeForDate:jul] == wantDST ? jul : jan;

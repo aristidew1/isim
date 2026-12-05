@@ -1433,6 +1433,21 @@ static void icu_formatting_checks(void) {
     CHECK_STR([df stringFromDate:leap], @"29. Februar 2024 um 08:45:30 GMT-5");
     df.locale = [NSLocale localeWithLocaleIdentifier:@"en_GB"]; df.dateStyle = NSDateFormatterFullStyle; df.timeStyle = NSDateFormatterFullStyle;
     CHECK_STR([df stringFromDate:leap], @"Thursday, 29 February 2024 at 08:45:30 Eastern Standard Time");
+    /* time zones: CLDR's names, fixed offsets */
+    NSTimeZone *la = [NSTimeZone timeZoneWithName:@"America/Los_Angeles"], *paris = [NSTimeZone timeZoneWithName:@"Europe/Paris"];
+    CHECK_STR([la localizedName:NSTimeZoneNameStyleStandard locale:us], @"Pacific Standard Time");
+    CHECK_STR([la localizedName:NSTimeZoneNameStyleShortGeneric locale:us], @"PT");
+    CHECK_STR([paris localizedName:NSTimeZoneNameStyleGeneric locale:fr], @"heure d’Europe centrale");
+    if ([NSLocale.currentLocale.localeIdentifier isEqualToString:@"en_US"]) {   /* abbreviations are in the current locale */
+        CHECK_STR([la abbreviationForDate:leap], @"PST");
+        CHECK_STR([paris abbreviationForDate:leap], @"GMT+1");
+    }
+    NSTimeZone *plus2 = [NSTimeZone timeZoneWithName:@"GMT+2"];
+    CHECK_STR(plus2.name, @"GMT+0200");
+    /* the other offsets as swift-foundation parses and names them (TimeZone_GMT.swift), not measured on Apple */
+    CHECK(plus2.secondsFromGMT == 7200 && [NSTimeZone timeZoneWithName:@"UTC-05:30"].secondsFromGMT == -19800 && ![NSTimeZone timeZoneWithName:@"GMT+19"]);
+    CHECK_STR([NSTimeZone timeZoneForSecondsFromGMT:19800].abbreviation, @"GMT+5:30");
+    CHECK_STR([NSTimeZone timeZoneForSecondsFromGMT:-1800].name, @"GMT-0030");
 }
 static void test_corefoundation(void) {
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();

@@ -287,7 +287,8 @@ public struct TimeZone: Hashable, @unchecked Sendable, CustomStringConvertible {
   @usableFromInline let _ns: NSTimeZone
   init(_ns: NSTimeZone) { self._ns = _ns }
   public init?(identifier: String) { guard let z = NSTimeZone(name: identifier) else { return nil }; _ns = z }
-  public init?(secondsFromGMT s: Int) { _ns = NSTimeZone(forSecondsFromGMT: s) }
+  /// nil beyond ±18 hours, as Foundation's
+  public init?(secondsFromGMT s: Int) { guard Swift.abs(s) <= 18 * 3600 else { return nil }; _ns = NSTimeZone(forSecondsFromGMT: s) }
   public static var current: TimeZone {
     let cls: AnyObject = NSTimeZone.self
     return TimeZone(_ns: cls.perform(NSSelectorFromString("localTimeZone")).takeUnretainedValue() as! NSTimeZone)

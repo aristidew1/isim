@@ -100,6 +100,11 @@ func check(_ ok: @autoclosure () -> Bool, _ what: String) {
         check(complete == "jeudi 29 février 2024 à 14:45:30 UTC+1", "Date.FormatStyle complete, fr_FR: CLDR's zone name (\(complete))")
         let arabic = 42.formatted(.number.locale(Locale(identifier: "ar_EG")))
         check(arabic == "٤٢", "numbers in ar_EG use Arabic-Indic digits (\(arabic))")
+        let la = TimeZone(identifier: "America/Los_Angeles")!
+        let names = [la.localizedName(for: .standard, locale: us), la.localizedName(for: .shortGeneric, locale: us),
+                     TimeZone(identifier: "Europe/Paris")!.localizedName(for: .generic, locale: fr)]
+        check(names == ["Pacific Standard Time", "PT", "heure d’Europe centrale"], "TimeZone.localizedName: CLDR's names (\(names))")
+        check(TimeZone(identifier: "GMT+2")?.identifier == "GMT+0200", "TimeZone(identifier: \"GMT+2\") is the fixed zone GMT+0200")
 
         print("format styles test: \(checks - failures)/\(checks) passed")
         exit(failures == 0 ? 0 : 1)

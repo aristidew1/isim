@@ -690,13 +690,59 @@ static long tz_offset(NSString *name, time_t at, char *abbr, size_t abbrlen, int
     NSString *name = [NSTimeZone abbreviationDictionary][abbr];
     return name ? [self timeZoneWithName:name] : nil;
 }
+/* Fixed offsets as Foundation names them (swift-foundation's TimeZone.nameForSecondsFromGMT / _TimeZoneGMT):
+ * the identifier "GMT+0530" and the abbreviation "GMT+5:30", to the nearest minute; none beyond ±18 hours. */
+static NSString *gmt_name(NSInteger s) {
+    if (s < -18 * 3600 || s > 18 * 3600) return nil;
+    long at = labs((long)s) + 30, h = at / 3600, m = at % 3600 / 60;
+    return h == 0 && m == 0 ? @"GMT" : [NSString stringWithFormat:@"GMT%c%02ld%02ld", s < 0 ? '-' : '+', h, m];
+}
+static NSString *gmt_abbreviation(NSInteger s) {
+    if (s < -18 * 3600 || s > 18 * 3600) return nil;
+    long at = labs((long)s) + 30, h = at / 3600, m = at % 3600 / 60;
+    if (h == 0 && m == 0) return @"GMT";
+    return m ? [NSString stringWithFormat:@"GMT%c%ld:%02ld", s < 0 ? '-' : '+', h, m] : [NSString stringWithFormat:@"GMT%c%ld", s < 0 ? '-' : '+', h];
+}
+/* the offset of a GMT/UTC name: GMT, GMT±H, GMT±HH, GMT±HHMM, GMT±H:MM, GMT±HH:MM ('.' for ':' too; UTC likewise),
+ * hours up to 18 (18 only with 00 minutes), as Foundation's TimeZone(identifier:) accepts them */
+static BOOL parse_gmt_name(NSString *name, NSInteger *offset) {
+    const char *s = name.UTF8String;
+    size_t len = s ? strlen(s) : 0;
+    if (len < 3 || len > 9 || (strncmp(s, "GMT", 3) && strncmp(s, "UTC", 3))) return NO;
+    if (len == 3) { *offset = 0; return YES; }
+    if (len < 5 || (s[3] != '+' && s[3] != '-') || !isdigit((unsigned char)s[4])) return NO;
+    int sign = s[3] == '-' ? -1 : 1, hours = s[4] - '0', minutes;
+    if (len == 5) { *offset = sign * hours * 3600; return YES; }
+    BOOL two = isdigit((unsigned char)s[5]), punct = s[5] == ':' || s[5] == '.';
+    if (!two && !punct) return NO;
+    if (two) hours = hours * 10 + (s[5] - '0');                 /* "GMT+05..."; "GMT+5:..." keeps one hour digit */
+    if (hours > 18) return NO;
+    if (two && len == 6) { *offset = sign * hours * 3600; return YES; }
+    if (len < 8) return NO;
+    size_t i = 6;                                               /* the minutes: "GMT+0530", "GMT+5:30", "GMT+05:30" */
+    BOOL minutePunct = s[6] == ':' || s[6] == '.';
+    if (!((!minutePunct && len == 8) || (minutePunct && len == 9))) return NO;
+    if (minutePunct) i = 7;
+    if (s[i] < '0' || s[i] > '5' || !isdigit((unsigned char)s[i + 1])) return NO;
+    minutes = (s[i] - '0') * 10 + (s[i + 1] - '0');
+    if (hours == 18 && minutes) return NO;
+    *offset = sign * (hours * 3600 + minutes * 60);
+    return YES;
+}
 + (instancetype)timeZoneForSecondsFromGMT:(NSInteger)s {
     NSTimeZone *z = [NSTimeZone new]; z->_isFixed = YES; z->_fixed = s;
-    z->_name = s == 0 ? @"GMT" : [NSString stringWithFormat:@"GMT%+03ld%02ld", (long)(s / 3600), (long)(labs(s) % 3600 / 60)];
+    /* beyond ±18 hours Foundation has no name (Swift's TimeZone(secondsFromGMT:) is nil); this nonnull factory keeps one */
+    z->_name = gmt_name(s) ?: [NSString stringWithFormat:@"GMT%c%02ld%02ld", s < 0 ? '-' : '+', labs((long)s) / 3600, labs((long)s) % 3600 / 60];
     return z;
 }
 - (instancetype)initWithName:(NSString *)name {
     if ([name isEqualToString:@"UTC"] || [name isEqualToString:@"GMT"]) { self = [super init]; _name = name; _isFixed = YES; return self; }
+    NSInteger offset;
+    if (parse_gmt_name(name, &offset)) {                          /* "GMT+2" is the fixed zone "GMT+0200" */
+        if (!(self = [super init])) return nil;
+        _name = gmt_name(offset); _fixed = offset; _isFixed = YES;
+        return self;
+    }
     char path[512]; snprintf(path, sizeof path, "/usr/share/zoneinfo/%s", name.UTF8String);
     if (access(path, R_OK) != 0) return nil;
     if ((self = [super init])) _name = [name copy];
@@ -708,9 +754,21 @@ static long tz_offset(NSString *name, time_t at, char *abbr, size_t abbrlen, int
 - (NSString *)name { return _name; }
 - (NSInteger)secondsFromGMTForDate:(NSDate *)d { return _isFixed ? _fixed : tz_offset(_name, (time_t)d.timeIntervalSince1970, NULL, 0, NULL); }
 - (NSInteger)secondsFromGMT { return [self secondsFromGMTForDate:[NSDate date]]; }
+/* Foundation's abbreviation (swift-foundation's _TimeZoneICU.abbreviation(for:)): ICU's short standard or daylight
+ * name in the current locale, which is CLDR's ("PST" in en_US; "GMT+1" for Europe/Paris, whose short names are not
+ * commonly used in English), not the tz database's ("CET"); fixed offsets are "GMT+5:30". The tz database's
+ * abbreviation without ICU. */
 - (NSString *)abbreviationForDate:(NSDate *)d {
-    if (_isFixed) return _fixed ? _name : @"GMT";
-    char a[32]; tz_offset(_name, (time_t)d.timeIntervalSince1970, a, sizeof a, NULL); return @(a);
+    if (_isFixed) return gmt_abbreviation(_fixed);
+    char a[64];
+    int dst = 0;
+    tz_offset(_name, (time_t)d.timeIntervalSince1970, a, sizeof a, &dst);
+    if (isim_icu_on()) {
+        char icu[128];
+        NSString *loc = NSLocale.currentLocale.localeIdentifier;
+        if (isim_icu_tz_name(_name.UTF8String, loc.length ? loc.UTF8String : "en_US", dst ? 3 : 1, icu, sizeof icu) > 0) return @(icu);
+    }
+    return @(a);
 }
 - (NSString *)abbreviation { return [self abbreviationForDate:[NSDate date]]; }
 - (BOOL)isDaylightSavingTimeForDate:(NSDate *)d { int dst = 0; if (!_isFixed) tz_offset(_name, (time_t)d.timeIntervalSince1970, NULL, 0, &dst); return dst; }
@@ -913,8 +971,12 @@ NSString *isim_icu_date_locale(NSLocale *locale, NSString *calendarID) {
     BOOL gregorian = !cal.length || [cal isEqualToString:@"gregorian"] || [cal isEqualToString:@"iso8601"];
     NSRange at = [ident rangeOfString:@"@"];
     NSString *base = at.location == NSNotFound ? ident : [ident substringToIndex:at.location];
-    if (gregorian && builtin_region(base) && isim_lang_builtin(isim_locale_lang(locale))) return nil;
-    return gregorian ? base : [NSString stringWithFormat:@"%@@calendar=%@", base, isim_icu_calendar_name(cal)];
+    NSMutableArray<NSString *> *keywords = [NSMutableArray array];
+    if (at.location != NSNotFound)
+        for (NSString *kv in [[ident substringFromIndex:at.location + 1] componentsSeparatedByString:@";"])
+            if (kv.length && ![kv.lowercaseString hasPrefix:@"calendar="]) [keywords addObject:kv];
+    if (!gregorian) [keywords insertObject:[@"calendar=" stringByAppendingString:isim_icu_calendar_name(cal)] atIndex:0];
+    return keywords.count ? [NSString stringWithFormat:@"%@@%@", base, [keywords componentsJoinedByString:@";"]] : base;
 }
 /* the user's 12/24-hour setting on an ICU pattern (the current locale only, as on iOS) */
 static NSString *hour_cycle(NSString *pat, NSLocale *locale) {
