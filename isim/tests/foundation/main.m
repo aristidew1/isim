@@ -1453,6 +1453,11 @@ static void icu_formatting_checks(void) {
     CHECK_STR(([[NSString alloc] initWithFormat:@"%.2f %d %x" locale:nil, 1234.5, 1234567, 255]), @"1234.50 1234567 ff");
     /* width, precision and flags as CF's __CFStringFormatLocalizedNumber applies them (CF-1153.18 source) */
     CHECK_STR(([[NSString alloc] initWithFormat:@"%5.3d|%-6d|%+d" locale:us, 7, 42, 1000]), @"  007|42    |+1,000");
+    /* unit names: CLDR's display names */
+    NSMeasurementFormatter *mf = [NSMeasurementFormatter new]; mf.locale = us;
+    CHECK_STR([mf stringFromUnit:NSUnitSpeed.kilometersPerHour], @"km/hour");
+    mf.unitStyle = NSFormattingUnitStyleLong;
+    CHECK_STR([mf stringFromUnit:NSUnitSpeed.kilometersPerHour], @"kilometers per hour");   /* CLDR wide name, not measured */
 }
 static void test_corefoundation(void) {
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();

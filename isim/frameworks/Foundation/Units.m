@@ -483,6 +483,17 @@ NSString *isim_format_measurement(NSString *number, double value, NSUnit *unit, 
     if (width == 0) return [number stringByAppendingString:sym];
     return [NSString stringWithFormat:@"%@ %@", number, sym];
 }
+/* MeasurementFormatter and Measurement.FormatStyle are ICU's measure formatting on Apple: ICU's unit pattern for every
+ * language when the host has ICU (CLDR's spacing: "10 km" with U+202F in fr_FR), isim's tables otherwise and for
+ * units ICU lacks. (NSLengthFormatter / NSMassFormatter / NSEnergyFormatter keep isim_format_measurement: Apple's have
+ * strings of their own, such as "kCal".) */
+static NSString *measure_format(NSString *number, double value, NSUnit *unit, int width, NSLocale *locale) {
+    if (isim_icu_on() && unit->_isimKey) {
+        NSString *p = isim_icu_unit_phrase(isim_locale_ident(locale), isim_icu_unit_id(unit->_isimKey), value, number, width);
+        if (p) return p;
+    }
+    return isim_format_measurement(number, value, unit, width, locale);
+}
 @implementation NSMeasurementFormatter
 @synthesize locale = _locale;
 - (instancetype)init {
@@ -516,16 +527,30 @@ NSString *isim_format_measurement(NSString *number, double value, NSUnit *unit, 
     if ((_unitOptions & NSMeasurementFormatterUnitOptionsTemperatureWithoutUnit) && [m.unit isKindOfClass:[NSUnitTemperature class]])
         return [num stringByAppendingString:@"°"];
     int width = _unitStyle == NSFormattingUnitStyleShort ? 0 : _unitStyle == NSFormattingUnitStyleLong ? 2 : 1;
-    return isim_format_measurement(num, m.doubleValue, m.unit, width, _locale);
+    return measure_format(num, m.doubleValue, m.unit, width, _locale);
 }
+/* The unit's display name: with ICU, CLDR's for the unit style's width (short: narrow, medium: short, long: wide),
+ * which is what Apple's formatter returns ("km/hour" for kilometersPerHour at the medium style, en_US); a missing
+ * width falls back to the next wider one, as CLDR's width inheritance does. */
 - (NSString *)stringFromUnit:(NSUnit *)unit {
+    NSString *icuID = isim_icu_on() && unit->_isimKey ? isim_icu_unit_id(unit->_isimKey) : nil;   /* "speed-kilometer-per-hour" */
+    NSRange dash = icuID ? [icuID rangeOfString:@"-"] : NSMakeRange(NSNotFound, 0);
+    if (dash.location != NSNotFound) {
+        NSString *type = [icuID substringToIndex:dash.location], *sub = [icuID substringFromIndex:dash.location + 1];
+        NSArray *tables = _unitStyle == NSFormattingUnitStyleShort ? @[@"unitsNarrow", @"unitsShort", @"units"]
+                        : _unitStyle == NSFormattingUnitStyleLong ? @[@"units"] : @[@"unitsShort", @"units"];
+        for (NSString *table in tables) {
+            NSString *name = isim_icu_resource_string(@"unit", isim_icu_locale_id(_locale), [NSString stringWithFormat:@"%@/%@/%@/dnam", table, type, sub]);
+            if (name.length) return name;
+        }
+    }
     if (_unitStyle == NSFormattingUnitStyleLong) return isim_unit_long_name(unit, isim_locale_lang(_locale), NO);
     return unit.symbol;
 }
 - (NSString *)stringForObjectValue:(id)obj { return [obj isKindOfClass:[NSMeasurement class]] ? [self stringFromMeasurement:obj] : nil; }
 + (BOOL)supportsSecureCoding { return YES; }
 + (NSString *)_isim_formatNumber:(NSString *)number value:(double)value unit:(NSUnit *)unit width:(NSInteger)width locale:(NSLocale *)locale {
-    return isim_format_measurement(number, value, unit, (int)width, locale ?: NSLocale.currentLocale);
+    return measure_format(number, value, unit, (int)width, locale ?: NSLocale.currentLocale);
 }
 @end
 @implementation NSMeasurement (IsimPreferredImpl)
