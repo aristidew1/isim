@@ -19,7 +19,7 @@
 | `CGContext` paths: rects, ellipses, arcs, lines, curves; fill, EO fill, stroke | ✅ | ≤17 | via host cairo; even-odd fill tested (HelloDrawing) |
 | Graphics state, CTM (translate/scale/rotate/concat), alpha, line width/cap/join/miter limit | ✅ | ≤17 | caps/joins/miter limit unverified |
 | Clipping (`clip`, `clip(using: .evenOdd)`, `clip(to: rect)`) | ✅ | ≤17 | even-odd clip unverified |
-| `CGPath` / `CGMutablePath` (build, bounding box, contains, apply) | ✅ | ≤17 | adapted; tested (HelloQuartz, CGPathTest) |
+| `CGPath` / `CGMutablePath` (build, bounding box, contains, apply) | ✅ | ≤17 | adapted; arcs start and end exactly on the axes at whole quarter turns (a quarter arc's box at x 0, as on iOS 18.6); `boundingBoxOfPath` leaves the control points out (curve extremes), `boundingBox` keeps them; tested (HelloQuartz, CGPathTest) |
 | `CGMutablePath.addArc(tangent1End:tangent2End:radius:transform:)`, `CGPathAddArcToPoint` | ✅ | ≤17 | adapted: a line to the first tangent point and a circular arc built from Bézier quarters; tested (CGPathTest) |
 | `CGPath.copy(strokingWithWidth:lineCap:lineJoin:miterLimit:transform:)`, `CGPathCreateCopyByStrokingPath` | ✅ | ≤17 | adapted: isim's own outliner (bands per segment, miter / round / bevel joins with the miter limit, butt / round / square caps, then a winding union), so the outline is one non-overlapping filled shape; curves are flattened first and the transform maps the outline; tested (CGPathTest, HelloQuartz) |
 | `CGPath.copy(dashingWithPhase:lengths:transform:)`, `CGPathCreateCopyByDashingPath` | ✅ | ≤17 | adapted: dashes along the flattened path (lengths before the transform), closed subpaths include their closing segment; tested (CGPathTest, HelloQuartz) |
