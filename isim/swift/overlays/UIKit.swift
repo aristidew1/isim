@@ -122,11 +122,15 @@ extension UIEdgeInsets: Equatable {
     public static var zero: UIEdgeInsets { UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0) }
     public static func == (a: UIEdgeInsets, b: UIEdgeInsets) -> Bool { a.top == b.top && a.left == b.left && a.bottom == b.bottom && a.right == b.right }
 }
-// the string forms of Foundation's geometry (NSStringFromCGPoint / Size / Rect) under their UIKit Swift names
+// NSStringFromCGPoint / Size / Rect are imported as NSCoder.string(for:) (UIGeometry.h). Apps built with isim 0.36 or
+// earlier call the overlay functions that stood in for them: their entry points stay exported.
 extension NSCoder {
-    public static func string(for point: CGPoint) -> String { NSStringFromCGPoint(point) }
-    public static func string(for size: CGSize) -> String { NSStringFromCGSize(size) }
-    public static func string(for rect: CGRect) -> String { NSStringFromCGRect(rect) }
+    @_silgen_name("$sSo7NSCoderC5UIKitE6string3forSSSo7CGPointV_tFZ")
+    @usableFromInline static func _abi036_string(point: CGPoint) -> String { NSCoder.string(for: point) }
+    @_silgen_name("$sSo7NSCoderC5UIKitE6string3forSSSo6CGSizeV_tFZ")
+    @usableFromInline static func _abi036_string(size: CGSize) -> String { NSCoder.string(for: size) }
+    @_silgen_name("$sSo7NSCoderC5UIKitE6string3forSSSo6CGRectV_tFZ")
+    @usableFromInline static func _abi036_string(rect: CGRect) -> String { NSCoder.string(for: rect) }
 }
 extension UIOffset: Equatable {
     public static var zero: UIOffset { UIOffset(horizontal: 0, vertical: 0) }
