@@ -88,11 +88,16 @@ def host_runtime(c):
             os.remove(os.path.join(c.root, OUT, "bin", "isim-webkit"))
         except OSError:
             pass
-    # isim's UI fonts (fonts/, OFL): the runtime registers ../share/fonts, so text renders the same everywhere
+    # isim's UI fonts (fonts/, OFL): the runtime registers ../share/fonts, so text renders the same everywhere; they get
+    # the line metrics of the iOS system fonts they stand in for (buildlib/fontmetrics.py)
     spec = []
-    for f in c.glob("fonts/*.ttf") + c.glob("fonts/LICENSE*"):
+    for f in c.glob("fonts/LICENSE*"):
         spec += ["--file", f, f"{OUT}/share/fonts/{os.path.basename(f)}"]
     targets.append(c.sync(f"{OUT}/stamps/fonts", spec, "fonts"))
+    for f in c.glob("fonts/*.ttf"):
+        dst = f"{OUT}/share/fonts/{os.path.basename(f)}"
+        targets += n.build(dst, ["python3", "buildlib/fontmetrics.py", f, dst], inputs=[f], implicit=["buildlib/fontmetrics.py"],
+                           desc=f"FONT {os.path.basename(f)}")
     # the app icon (icons/, README there): hicolor PNGs for the desktop entry (isim desktop install) and the window icon
     srcs = ["icons/isim.svg", "icons/isim-small.svg"]
     targets += n.build(icons.outputs(f"{OUT}/share/icons/hicolor"),
