@@ -387,7 +387,10 @@ struct _DetentSheet: View, _PrimitiveView {
         let cfg = config, close = dismiss
         let showGrabber = config.indicator == .visible || (config.indicator == .automatic && detents.count > 1)
         let redraw = { [weak g] in g?.invalidate() }
-        let card = VStack(spacing: 0) {
+        // the content fills the card above the home indicator, centred like a hosting controller's root view (iOS:
+        // a short VStack sits in the middle of a medium sheet); the grabber is drawn over its top
+        let card = ZStack(alignment: .top) {
+            content().frame(maxWidth: .infinity, maxHeight: .infinity).padding(.bottom, safeBottom)
             ZStack {
                 Color.clear
                 if showGrabber { Capsule().fill(Color("grabber") { .tertiaryLabel }).frame(width: 36, height: 5) }
@@ -405,7 +408,6 @@ struct _DetentSheet: View, _PrimitiveView {
                 })
             }
             .accessibilityIdentifier("sheet-grabber")
-            content().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .frame(height: h)
         .background(config.background ?? Color("sheet-bg") { .systemBackground })
