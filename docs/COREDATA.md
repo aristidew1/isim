@@ -81,7 +81,9 @@ lightweight and custom stages for source compatibility.
 ## Adapted persistence APIs
 
 - `NSBatchInsertRequest` inserts dictionaries or values supplied by dictionary/managed-object handlers directly in
-  one store transaction. Batch update/delete retain their direct-SQL semantics.
+  one store transaction. Batch update/delete retain their direct-SQL semantics: a batch update's value expressions
+  are SQL over the row's columns (`pages + 10`: constants, attributes, `+ - * /`, `modulus:by:`, `abs:`), or
+  evaluated on each row's object when they do not translate.
 - Uniqueness constraints are enforced on insert; error, object/store trump, overwrite and rollback merge policies
   resolve conflicts. Derived expressions are refreshed before each save, and managed-object mutations register with
   the context's `undoManager`.

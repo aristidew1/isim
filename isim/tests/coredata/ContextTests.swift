@@ -148,6 +148,28 @@ func batchTests() {
     ctx.reset()
     let borrowed = (Book.fetchRequest() as NSFetchRequest<Book>); borrowed.predicate = NSPredicate(format: "borrowed == YES")
     check((try? ctx.count(for: (Book.fetchRequest() as NSFetchRequest<Book>))) == 9 && (try? ctx.count(for: borrowed)) == 7, "store reflects batch insert + update + delete")
+
+    // expressions are computed from each row they update (all from the row as it was): arithmetic over its columns,
+    // another attribute, and a function evaluated per row
+    let arith = NSBatchUpdateRequest(entityName: "Book")
+    arith.predicate = NSPredicate(format: "pages >= 80")
+    arith.propertiesToUpdate = ["pages": NSExpression(format: "pages * 2 + 1"), "rating": NSExpression(forKeyPath: "pages"),
+                                "title": NSExpression(format: "lowercase:(title)")]
+    arith.resultType = .updatedObjectsCountResultType
+    let ar = try? ctx.execute(arith) as? NSBatchUpdateResult
+    ctx.reset()
+    let changed = (Book.fetchRequest() as NSFetchRequest<Book>)
+    changed.predicate = NSPredicate(format: "pages > 150"); changed.sortDescriptors = [NSSortDescriptor(key: "pages", ascending: true)]
+    let rows = ((try? ctx.fetch(changed)) ?? []).map { "\($0.title ?? ""):\($0.pages):\($0.rating)" }
+    check((ar?.result as? NSNumber)?.intValue == 4 && rows == ["b8:161:80.0", "b9:181:90.0", "bulk a:203:101.0", "bulk b:205:102.0"],
+          "NSBatchUpdateRequest: pages * 2 + 1, another attribute and lowercase: per row (\(rows))")
+    let constant = NSBatchUpdateRequest(entityName: "Book")
+    constant.predicate = NSPredicate(format: "pages < 50")
+    constant.propertiesToUpdate = ["pages": NSExpression(forConstantValue: 7), "rating": NSExpression(format: "2.5 * 2")]
+    _ = try? ctx.execute(constant)
+    ctx.reset()
+    let small = (Book.fetchRequest() as NSFetchRequest<Book>); small.predicate = NSPredicate(format: "pages == 7 AND rating == 5.0")
+    check((try? ctx.count(for: small)) == 2, "NSBatchUpdateRequest: constant expressions")
 }
 
 func persistentHistoryTests() {
