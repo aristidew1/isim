@@ -1,5 +1,6 @@
 // Bundle self-test (BundleTest.app): localizations and lookups as Core Foundation does them (global resources first, a
-// bundle made from a <lang>.lproj folder, plural rules of the table's language, LocalizedStringResource's locale).
+// bundle made from a <lang>.lproj folder, plural rules of the table's language, LocalizedStringResource's locale) and the
+// info dictionary's CFBundleNumericVersion.
 import Foundation
 
 var failures = 0, checks = 0
@@ -41,10 +42,29 @@ func localizationChecks() {
     check(resource("de_DE") == "Hello, world!", "LocalizedStringResource with a locale the app lacks: the preferred localization")
 }
 
+/// CFBundleNumericVersion: Core Foundation's encoding of CFBundleVersion, added to every info dictionary
+func numericVersionChecks() {
+    check(Bundle.main.infoDictionary?["CFBundleNumericVersion"] as? Int == 0x0251_6007, "main bundle: 2.5.1b7 -> 0x02516007")
+    let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("versions", isDirectory: true)
+    try? FileManager.default.removeItem(at: dir)
+    let cases: [(String?, Int?)] = [("45", 0x4500_8000), ("1", 0x0100_8000), ("1.2.3", 0x0123_8000), ("3.0d12", 0x0300_200C),
+                                     ("1.0a1", 0x0100_4001), (".5", 0x0050_8000), ("100", 0), ("1.2.3.4", 0), ("2.0x", 0), (nil, nil)]
+    for (i, (version, expected)) in cases.enumerated() {
+        let b = dir.appendingPathComponent("v\(i).bundle", isDirectory: true)
+        try? FileManager.default.createDirectory(at: b, withIntermediateDirectories: true)
+        var info: [String: Any] = ["CFBundleIdentifier": "dev.kolabs.isim.v\(i)"]
+        if let version { info["CFBundleVersion"] = version }
+        try? PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: b.appendingPathComponent("Info.plist"))
+        let got = Bundle(path: b.path)?.infoDictionary?["CFBundleNumericVersion"] as? Int
+        check(got == expected, "CFBundleVersion \(version ?? "(none)") -> \(expected.map { String($0, radix: 16) } ?? "no key") (\(got.map { String($0, radix: 16) } ?? "no key"))")
+    }
+}
+
 @main
 struct BundleTest {
     static func main() {
         localizationChecks()
+        numericVersionChecks()
         print("bundle test: \(checks - failures)/\(checks) passed")
         exit(Int32(failures))
     }

@@ -242,8 +242,61 @@ static NSError *bundle_error(NSBundle *b, NSInteger code, NSString *why, NSStrin
     NSString *name = self.infoDictionary[@"CFBundleExecutable"];
     return name ? [_path stringByAppendingPathComponent:name] : nil;
 }
+/* CFBundleNumericVersion, which Core Foundation adds to every bundle's info dictionary: CFBundleVersion in the old 'vers'
+ * encoding. "MM.m.bSnnn": a major version of one or two digits, a minor and a bug-fix version of one digit each (either
+ * may be left out from the end), then optionally a stage (d development 0x20, a alpha 0x40, b beta 0x60, f final 0x80,
+ * the default) and a build number up to 255; 0 when CFBundleVersion has another form (e.g. "100" or "1.2.3.4"). */
+static uint32_t numeric_version(NSString *s) {
+    NSUInteger len = s.length, i = 0;
+    if (len == 0 || len > 10) return 0;
+    unichar c[10];
+    [s getCharacters:c range:NSMakeRange(0, len)];
+    uint32_t major1 = 0, major2 = 0, minor1 = 0, minor2 = 0, stage = 0x80, build = 0;
+    BOOL done = NO;
+#define VDIGIT(x) ((x) >= '0' && (x) <= '9')
+    if (VDIGIT(c[i])) {
+        major2 = c[i++] - '0';
+        if (i < len && VDIGIT(c[i])) { major1 = major2; major2 = c[i++] - '0'; }
+        if (i < len) { if (c[i] == '.') i++; else done = YES; }
+    } else if (c[i] == '.') i++;
+    else done = YES;
+    if (i < len && !done) {
+        if (VDIGIT(c[i])) { minor1 = c[i++] - '0'; if (i < len) { if (c[i] == '.') i++; else done = YES; } }
+        else done = YES;
+    }
+    if (i < len && !done) {
+        if (VDIGIT(c[i])) minor2 = c[i++] - '0';
+    }
+    if (i < len) {
+        switch (c[i++]) {
+        case 'd': stage = 0x20; break;
+        case 'a': stage = 0x40; break;
+        case 'b': stage = 0x60; break;
+        case 'f': stage = 0x80; break;
+        default: return 0;
+        }
+        if (i < len) {
+            NSUInteger digits = 0;
+            while (i < len && VDIGIT(c[i]) && digits < 3) { build = build * 10 + (c[i++] - '0'); digits++; }
+            if (!digits || i < len || build > 255) return 0;
+        }
+    }
+#undef VDIGIT
+    return major1 << 28 | major2 << 24 | minor1 << 20 | minor2 << 16 | stage << 8 | build;
+}
 - (NSDictionary *)infoDictionary {
-    if (!_info) _info = [NSDictionary dictionaryWithContentsOfFile:[_path stringByAppendingPathComponent:@"Info.plist"]] ?: @{};
+    if (!_info) {
+        NSDictionary *file = [NSDictionary dictionaryWithContentsOfFile:[_path stringByAppendingPathComponent:@"Info.plist"]];
+        id version = file[@"CFBundleNumericVersion"] ?: file[@"CFBundleVersion"];
+        if (file && version && ![file[@"CFBundleNumericVersion"] isKindOfClass:[NSNumber class]]) {
+            NSMutableDictionary *d = [file mutableCopy];
+            if ([version isKindOfClass:[NSString class]]) d[@"CFBundleNumericVersion"] = @((int32_t)numeric_version(version));
+            else if ([version isKindOfClass:[NSNumber class]]) d[@"CFBundleNumericVersion"] = version;
+            else [d removeObjectForKey:@"CFBundleNumericVersion"];
+            file = [d copy];
+        }
+        _info = file ?: @{};
+    }
     return _info;
 }
 /* like iOS: values localized in <lang>.lproj/InfoPlist.strings win (e.g. CFBundleDisplayName) */
