@@ -4,6 +4,7 @@
 // - Image(systemName:variableValue:): wifi at 0, 0.5 and 1 (isim lights Adwaita's signal levels)
 // - Font(CTFont), Font(UIFont), Font.custom(_:size:relativeTo:) (scales with Dynamic Type), Font.width(_:)
 // - Text(LocalizedStringResource), Text(_:tableName:bundle:comment:) from the Menu table
+// - text and button heights (sizing on the pixel grid, text-style line spacing)
 import SwiftUI
 import CoreText
 
@@ -65,7 +66,20 @@ struct ContentView: View {
     }
     walk(window)
     log("Font.Width.condensed=\(Font.Width.condensed.value)")
+    sizing()
     log("reported")
+}
+
+/// Heights of text views as SwiftUI sizes them: lines of the text style's line height rounded up to pixels, its line
+/// spacing between lines (and between stacked texts), buttons around that.
+@MainActor func sizing() {
+    func h<V: View>(_ v: V) -> String {
+        String(format: "%.3f", UIHostingController(rootView: v).sizeThatFits(in: CGSize(width: 402, height: CGFloat.greatestFiniteMagnitude)).height)
+    }
+    log("heights body=\(h(Text("Xg").fixedSize())) largeTitle=\(h(Text("Xg").font(.largeTitle).fixedSize())) caption2=\(h(Text("Xg").font(.caption2).fixedSize()))"
+        + " vstack=\(h(VStack { Text("A"); Text("B") }.fixedSize())) lines=\(h(Text("1\n2\n3\n4\n5\n6").fixedSize()))"
+        + " bordered=\(h(Button("Tap") {}.buttonStyle(.bordered).fixedSize()))"
+        + " large=\(h(Button("Go") {}.buttonStyle(.borderedProminent).controlSize(.large).fixedSize()))")
 }
 
 @main

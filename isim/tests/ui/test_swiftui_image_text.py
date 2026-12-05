@@ -1,7 +1,8 @@
 """SwiftUI's Image, Font and Text initialisers (HelloSwiftUIImageText, issue #209): decorative and labelled bundle
 images (accessibility), a CGImage with a scale and an orientation, variable-value symbols (isim lights Adwaita's
 signal levels), Font from a CTFont and a UIFont, Font.custom relative to a text style (Dynamic Type),
-Font.width, Text from a LocalizedStringResource and from another strings table."""
+Font.width, Text from a LocalizedStringResource and from another strings table, text and button heights on the pixel
+grid."""
 import re
 
 from isimtest import rgb, screen_frames
@@ -27,6 +28,13 @@ def test_swiftui_image_text(launch):
     assert "text=Hello from the Menu table" in r["table"], f"Text(_:tableName:): the Menu table: {r['table']}"
     assert "text=Hello from Localizable" in r["default-table"], r["default-table"]
     assert re.search(r"^hsit Font\.Width\.condensed=-0\.2$", app.log, re.M), "Font.Width's value"
+    # iOS 18.6, iPhone 16 Pro (3x): a line is the style's line height (ascender - descender) rounded up to pixels (body
+    # 20.287 -> 20.333, largeTitle 40.574 -> 40.667, caption2 13.127 -> 13.333); lines and stacked texts are spaced
+    # by the style's leading (body: 22 pt line spacing: 6 lines = 5 * 22 + 20.287 -> 130.333; two texts 42.667);
+    # bordered buttons pad the text by 7 (regular) and 15 (large) points
+    heights = dict(kv.split("=") for kv in r["heights"].split())
+    assert heights == {"body": "20.333", "largeTitle": "40.667", "caption2": "13.333", "vstack": "42.667", "lines": "130.333",
+                       "bordered": "34.333", "large": "50.333"}, heights
     app.screenshot("image-text")
     assert app.quit() == 0
 

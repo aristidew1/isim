@@ -454,11 +454,14 @@ final class _PaintedTextNode: _Node {
                           alignment: env.multilineTextAlignment)
         n.truncation = style.truncation; n.minimumScale = style.minimumScale; n.tightening = style.tightening
         n.contentTransition = env._contentTransition
+        n.lineSpacing = env.lineSpacing
         return n
     }
     if runs.isEmpty { return _TextNode(path: ctx.path, text: "", font: (env.font ?? .body).uiFont, color: UIColor.label, minLines: lines.0, maxLines: lines.1, alignment: env.multilineTextAlignment) }
     let open = env.openURL
-    return _RichTextNode(path: ctx.path, runs: runs, maxLines: lines.1, minLines: lines.0, alignment: env.multilineTextAlignment, open: { open($0) })
+    let rich = _RichTextNode(path: ctx.path, runs: runs, maxLines: lines.1, minLines: lines.0, alignment: env.multilineTextAlignment, open: { open($0) })
+    rich.lineSpacing = env.lineSpacing
+    return rich
 }
 
 /// Shortens a one-line string to fit `width` with an ellipsis at the head, middle or tail.
@@ -531,7 +534,10 @@ final class _RichTextNode: _Node {
         }
         return out
     }
-    func lineHeight(_ r: _TextRun) -> CGFloat { ceil(r.font.lineHeight) }
+    func lineHeight(_ r: _TextRun) -> CGFloat { r.font.lineHeight }
+    /// the line spacing after a line: its fonts' leading (a text style's line spacing less its line height)
+    func leading(_ r: _TextRun) -> CGFloat { max(0, lineSpacing > 0 ? lineSpacing : r.font.leading) }
+    var lineSpacing: CGFloat = 0                     // lineSpacing(_:), in place of the fonts' leading
     /// Breaks the pieces into lines no wider than `maxWidth`.
     func layout(_ maxWidth: CGFloat?) -> (lines: [[Int]], widths: [CGFloat], heights: [CGFloat]) {
         var lines: [[Int]] = [[]], widths: [CGFloat] = [0], ends: [CGFloat] = [0]
@@ -548,7 +554,14 @@ final class _RichTextNode: _Node {
         }
         if lines.count > 1, lines.last!.isEmpty, !(pieces.last?.hasBreak ?? false) { lines.removeLast(); widths.removeLast() }
         if let m = maxLines, m > 0, lines.count > m { lines = Array(lines.prefix(m)); widths = Array(widths.prefix(m)) }
-        let heights = lines.map { l in l.map { lineHeight(runs[pieces[$0].run]) }.max() ?? (runs.first.map { lineHeight($0) } ?? 20) }
+        // each line as tall as its tallest font, then the leading before the next line (none after the last)
+        var heights: [CGFloat] = []
+        for (i, l) in lines.enumerated() {
+            let fonts: [_TextRun] = l.isEmpty ? Array(runs.prefix(1)) : l.map { runs[pieces[$0].run] }
+            let height: CGFloat = fonts.map { lineHeight($0) }.max() ?? 20
+            let lead: CGFloat = i == lines.count - 1 ? 0 : fonts.map { leading($0) }.max() ?? 0
+            heights.append(height + lead)
+        }
         return (lines, widths, heights)
     }
     override func sizeThatFits(_ p: _Proposal) -> CGSize {
@@ -556,8 +569,8 @@ final class _RichTextNode: _Node {
         let (_, widths, heights) = layout(mw)
         var h = heights.reduce(0, +)
         if let mn = minLines, heights.count < mn { h += CGFloat(mn - heights.count) * (heights.last ?? 20) }
-        let w = ceil(widths.max() ?? 0)
-        return CGSize(width: mw.map { min(w, $0) } ?? w, height: ceil(h))
+        let w = _ceilPixels(widths.max() ?? 0)
+        return CGSize(width: mw.map { min(w, $0) } ?? w, height: _ceilPixels(h))
     }
     override func place(_ rect: CGRect) {
         frame = rect

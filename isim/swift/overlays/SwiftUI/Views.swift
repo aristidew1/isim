@@ -248,8 +248,16 @@ public struct Font: Hashable, Sendable {
             if traits == p.fontDescriptor.symbolicTraits { return p }
             return p.fontDescriptor.withSymbolicTraits(traits).map { UIFont(descriptor: $0, size: p.pointSize) } ?? p
         }
-        let size = relativeStyle.map { UIFontMetrics(forTextStyle: $0.uikit).scaledValue(for: self.size).rounded() }
-            ?? (textStyle == nil ? self.size : (UIFontMetrics.default.scaledValue(for: self.size)).rounded())
+        // a text style is UIKit's font of that style (its Dynamic Type size and line spacing: the leading SwiftUI puts
+        // between lines and between stacked texts), in this font's weight, design and slant
+        if let ts = textStyle, customName == nil {
+            var d = UIFont.preferredFont(forTextStyle: ts.uikit).fontDescriptor
+            d = d.addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: weight.value]])
+            if design == .monospaced, let m = d.withDesign(.monospaced) { d = m }
+            if isItalic, let i = d.withSymbolicTraits(d.symbolicTraits.union(.traitItalic)) { d = i }
+            return UIFont(descriptor: d, size: 0)
+        }
+        let size = relativeStyle.map { UIFontMetrics(forTextStyle: $0.uikit).scaledFont(for: UIFont.systemFont(ofSize: self.size)).pointSize } ?? self.size
         if let name = customName {
             if weightSet, weight.value != 0, let wn = Font.weightNames.first(where: { $0.0 == weight.value })?.1 {
                 let base = name.split(separator: "-").first.map(String.init) ?? name
@@ -375,17 +383,37 @@ public struct Text: View, Equatable, _PrimitiveView {
 }
 
 @MainActor let _measureLabel = UILabel()
+/// A length rounded up to the screen's pixels, as SwiftUI sizes text (a line of body text is 20.333 pt on a 3x screen;
+/// pixels times the pixel size, as iOS computes it: 43 px is 14.333333333333332 pt, not 43 / 3 = 14.333333333333334).
+@MainActor func _ceilPixels(_ v: CGFloat) -> CGFloat {
+    let s = max(1, UIScreen.main.scale)
+    return (v * s - 1e-6).rounded(.up) * (1 / s)
+}
+/// Sets a label to show `text` the way SwiftUI's Text lays it out: lines spaced by the font's leading (a text style's
+/// line spacing less its line height; iOS: six lines of body text are 130.333 pt, 5 * 22 + 20.287), or by
+/// `lineSpacing(_:)` when set, in its place (iOS: body lines with lineSpacing(6) are 26.33 pt apart, not 28).
+@MainActor func _setTextLabel(_ l: UILabel, _ text: String, font: UIFont, alignment: NSTextAlignment, lineSpacing: CGFloat = 0) {
+    let spacing = lineSpacing > 0 ? lineSpacing : font.leading
+    if spacing > 0 {
+        let ps = NSMutableParagraphStyle()
+        ps.lineSpacing = spacing; ps.alignment = alignment
+        l.attributedText = NSAttributedString(string: text, attributes: [.font: font, .paragraphStyle: ps])
+    } else { l.text = text }
+    l.font = font
+}
 final class _TextNode: _Node {
     let text: String, font: UIFont, color: UIColor, minLines: Int?, maxLines: Int?, alignment: TextAlignment
     var truncation = Text.TruncationMode.tail, minimumScale: CGFloat = 1, tightening = false
+    var lineSpacing: CGFloat = 0                     // lineSpacing(_:): the space between lines, in place of the font's leading
     var contentTransition: ContentTransition?
     init(path: String, text: String, font: UIFont, color: UIColor, minLines: Int?, maxLines: Int?, alignment: TextAlignment) {
         self.text = text; self.font = font; self.color = color; self.minLines = minLines; self.maxLines = maxLines; self.alignment = alignment
         super.init(path: path, children: [])
     }
+    var labelAlignment: NSTextAlignment { alignment == .center ? .center : (alignment == .trailing) != isRTL ? .right : .left }
     override func sizeThatFits(_ p: _Proposal) -> CGSize {
         let l = _measureLabel
-        l.text = text; l.font = font; l.numberOfLines = maxLines ?? 0
+        _setTextLabel(l, text, font: font, alignment: labelAlignment, lineSpacing: lineSpacing); l.numberOfLines = maxLines ?? 0
         let w = p.width ?? 1e6
         var s = l.sizeThatFits(CGSize(width: w >= 1e6 ? 0 : max(1, w), height: 1e6))
         if w < 1e6 {
@@ -400,8 +428,10 @@ final class _TextNode: _Node {
                 s.height = max(s.height, again.height)
             }
         }
-        if let mn = minLines { s.height = max(s.height, CGFloat(mn) * ceil(font.lineHeight)) }
-        return CGSize(width: ceil(s.width), height: ceil(s.height))
+        let spacing = max(0, lineSpacing > 0 ? lineSpacing : font.leading)
+        if let mn = minLines, mn > 1 { s.height = max(s.height, CGFloat(mn) * (font.lineHeight + spacing) - spacing) }
+        else if minLines != nil { s.height = max(s.height, font.lineHeight) }
+        return CGSize(width: _ceilPixels(s.width), height: _ceilPixels(s.height))
     }
     override func mountView(_ g: _Graph) -> UIView {
         let l = g.view(viewKey) { UILabel() }
@@ -410,11 +440,11 @@ final class _TextNode: _Node {
             let down = t.countsDown || (Double(old.filter { $0.isNumber || $0 == "." || $0 == "-" }).flatMap { o in Double(shown.filter { $0.isNumber || $0 == "." || $0 == "-" }).map { $0 < o } } ?? false)
             _playContentTransition(l, t, down: down)
         }
-        l.text = shown
-        l.font = font; l.textColor = color; l.numberOfLines = maxLines ?? 0
+        _setTextLabel(l, shown, font: font, alignment: labelAlignment, lineSpacing: lineSpacing)
+        l.textColor = color; l.numberOfLines = maxLines ?? 0
         l.adjustsFontSizeToFitWidth = minimumScale < 1; l.minimumScaleFactor = minimumScale
         l.allowsDefaultTighteningForTruncation = tightening          // allowsTightening
-        l.textAlignment = alignment == .center ? .center : (alignment == .trailing) != isRTL ? .right : .left
+        l.textAlignment = labelAlignment
         return l
     }
 }

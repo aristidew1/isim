@@ -550,10 +550,28 @@ final class _GroupNode: _Node {
 
 // MARK: - Stack layout (proposal-based, flexibility-ordered like SwiftUI)
 
-@MainActor func _stackSizes(_ nodes: [_Node], axis: Axis, spacing: CGFloat, _ p: _Proposal) -> [CGSize] {
+/// The font of a text view (for the default spacing between stacked texts).
+@MainActor func _textFont(_ n: _Node) -> UIFont? {
+    switch n {
+    case let t as _TextNode: return t.font
+    case let r as _RichTextNode: return r.runs.first?.font
+    case let p as _PaintedTextNode: return _textFont(p.text)
+    default: return nil
+    }
+}
+/// The spacing before each child but the first: `spacing`, except that with the default spacing two texts stacked
+/// vertically are spaced by their fonts' leading (rounded up to pixels), as lines of a paragraph are (iOS: two body
+/// texts in a VStack are 20.333 + 2 + 20.333 pt high).
+@MainActor func _stackGaps(_ nodes: [_Node], axis: Axis, spacing: CGFloat, textSpacing: Bool) -> [CGFloat] {
+    (0..<max(0, nodes.count - 1)).map { i in
+        guard textSpacing, axis == .vertical, let a = _textFont(nodes[i]), let b = _textFont(nodes[i + 1]) else { return spacing }
+        return _ceilPixels(max(0, a.leading, b.leading))
+    }
+}
+@MainActor func _stackSizes(_ nodes: [_Node], axis: Axis, spacing: CGFloat, _ p: _Proposal, textSpacing: Bool = false) -> [CGSize] {
     let n = nodes.count
     if n == 0 { return [] }
-    let gaps = spacing * CGFloat(n - 1)
+    let gaps = _stackGaps(nodes, axis: axis, spacing: spacing, textSpacing: textSpacing).reduce(0, +)
     // spacers take space only along the stack axis
     func spacerSize(_ s: _SpacerNode, _ main: CGFloat?) -> CGSize {
         let m = max(s.minLength, main ?? s.minLength)
@@ -594,19 +612,20 @@ final class _GroupNode: _Node {
     }
     return sizes
 }
-@MainActor func _stackSize(_ children: [_Node], axis: Axis, spacing: CGFloat, _ p: _Proposal, alignment: Alignment? = nil) -> CGSize {
+@MainActor func _stackSize(_ children: [_Node], axis: Axis, spacing: CGFloat, _ p: _Proposal, alignment: Alignment? = nil, textSpacing: Bool = false) -> CGSize {
     let nodes = _flatten(children)
-    let sizes = _stackSizes(nodes, axis: axis, spacing: spacing, p)
-    let main = sizes.reduce(0) { $0 + $1[axis] } + spacing * CGFloat(max(0, nodes.count - 1))
+    let sizes = _stackSizes(nodes, axis: axis, spacing: spacing, p, textSpacing: textSpacing)
+    let main = sizes.reduce(0) { $0 + $1[axis] } + _stackGaps(nodes, axis: axis, spacing: spacing, textSpacing: textSpacing).reduce(0, +)
     var cross = sizes.map { $0[axis == .vertical ? .horizontal : .vertical] }.max() ?? 0
     // alignment guides (CustomLayout.swift) can widen the stack across its axis
     if let a = alignment, let g = _guidedAxis(nodes, sizes, horizontal: axis == .vertical, axis == .vertical ? a.horizontal.id : a.vertical.id) { cross = g.extent }
     return axis == .vertical ? CGSize(width: cross, height: main) : CGSize(width: main, height: cross)
 }
 /// Places children inside `rect`; with relative = true frames are relative to rect's origin.
-@MainActor func _stackPlace(_ children: [_Node], axis: Axis, spacing: CGFloat, alignment: Alignment, in rect: CGRect, relative: Bool) {
+@MainActor func _stackPlace(_ children: [_Node], axis: Axis, spacing: CGFloat, alignment: Alignment, in rect: CGRect, relative: Bool, textSpacing: Bool = false) {
     let nodes = _flatten(children)
-    let sizes = _stackSizes(nodes, axis: axis, spacing: spacing, _Proposal(width: rect.width, height: rect.height))
+    let sizes = _stackSizes(nodes, axis: axis, spacing: spacing, _Proposal(width: rect.width, height: rect.height), textSpacing: textSpacing)
+    let gaps = _stackGaps(nodes, axis: axis, spacing: spacing, textSpacing: textSpacing)
     var pos: CGFloat = 0
     let base = relative ? CGPoint.zero : rect.origin
     let guided = _guidedAxis(nodes, sizes, horizontal: axis == .vertical, axis == .vertical ? alignment.horizontal.id : alignment.vertical.id)
@@ -626,24 +645,26 @@ final class _GroupNode: _Node {
             f = CGRect(x: base.x + pos, y: base.y + y, width: s.width, height: s.height)
         }
         node.place(f)
-        pos += s[axis] + spacing
+        pos += s[axis] + (i < gaps.count ? gaps[i] : 0)
     }
 }
 
 final class _StackNode: _Node {
     let axis: Axis, spacing: CGFloat, alignment: Alignment
+    let defaultSpacing: Bool                         // no spacing given: SwiftUI's spacing between the kinds of views
     var pinned: PinnedScrollableViews = []          // LazyVStack / LazyHStack (Lazy+Pinned.swift)
     var lazy = false
     init(path: String, axis: Axis, spacing: CGFloat?, alignment: Alignment, children: [_Node]) {
         self.axis = axis; self.alignment = alignment
         self.spacing = spacing ?? 8
+        defaultSpacing = spacing == nil
         super.init(path: path, children: children)
         rowAction = nil
     }
-    override func sizeThatFits(_ p: _Proposal) -> CGSize { _stackSize(children, axis: axis, spacing: spacing, p, alignment: alignment) }
+    override func sizeThatFits(_ p: _Proposal) -> CGSize { _stackSize(children, axis: axis, spacing: spacing, p, alignment: alignment, textSpacing: defaultSpacing) }
     override func place(_ rect: CGRect) {
         frame = rect
-        _stackPlace(children, axis: axis, spacing: spacing, alignment: alignment, in: rect, relative: true)
+        _stackPlace(children, axis: axis, spacing: spacing, alignment: alignment, in: rect, relative: true, textSpacing: defaultSpacing)
     }
     override func mountChildren(_ g: _Graph, in view: UIView) {
         for (i, c) in _flatten(children).enumerated() { g.mount(c, in: view, order: i) }
