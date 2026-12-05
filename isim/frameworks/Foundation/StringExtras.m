@@ -138,6 +138,12 @@ static scalars_t scalars_of(NSString *s, NSStringCompareOptions mask) {
         }
     }
     if (mask & NSNumericSearch) return [a compare:b options:mask & (NSCaseInsensitiveSearch | NSNumericSearch)];
+    /* canonical equivalence: precomposed forms (é still sorts after f); decomposed ones when the diacritics are dropped */
+    if (!(mask & NSLiteralSearch)) {
+        BOOL fold = (mask & NSDiacriticInsensitiveSearch) != 0;
+        a = fold ? a.decomposedStringWithCanonicalMapping : a.precomposedStringWithCanonicalMapping;
+        b = fold ? b.decomposedStringWithCanonicalMapping : b.precomposedStringWithCanonicalMapping;
+    }
     scalars_t x = scalars_of(a, mask), y = scalars_of(b, mask);
     NSComparisonResult res = NSOrderedSame;
     for (NSUInteger i = 0; i < x.n && i < y.n && res == NSOrderedSame; i++)

@@ -96,6 +96,11 @@ static void objcmix_checks(void) {
            [[@"\U0001F600x\U0001F600" stringByTrimmingCharactersInSet:emoji] isEqualToString:@"x"] &&
            [[mixed componentsSeparatedByCharactersInSet:emoji] isEqualToArray:@[@"", @"b", @"c"]]));
     CHECK([NSFilePathErrorKey isEqualToString:@"NSFilePath"]);
+    /* non-literal comparison: canonical equivalence, diacritic folding (ObjCMix string.unicode / string.compare) */
+    CHECK([@"\u00e9" compare:@"e\u0301"] == NSOrderedSame && ![@"\u00e9" isEqualToString:@"e\u0301"] &&
+          [@"\u00e9" compare:@"e\u0301" options:NSLiteralSearch] != NSOrderedSame &&
+          [@"r\u00e9sum\u00e9" compare:@"resume" options:NSDiacriticInsensitiveSearch] == NSOrderedSame &&
+          [@"r\u00e9sum\u00e9" compare:@"resume"] == NSOrderedDescending && [@"\u00c9COLE" caseInsensitiveCompare:@"\u00e9cole"] == NSOrderedSame);
 }
 
 static void collection_checks(void) {

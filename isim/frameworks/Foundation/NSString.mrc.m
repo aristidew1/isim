@@ -563,8 +563,13 @@ NSString *isim_format_locale(NSString *fmt, id locale, va_list ap) {
     return [self compare:o options:NSCaseInsensitiveSearch | NSNumericSearch | NSWidthInsensitiveSearch | NSForcedOrderingSearch range:NSMakeRange(0, [self length]) locale:[NSLocale currentLocale]];
 }
 - (NSComparisonResult)caseInsensitiveCompare:(NSString *)o { return [self compare:o options:NSCaseInsensitiveSearch]; }
+static BOOL all_ascii(const char *s, NSUInteger n) { for (NSUInteger i = 0; i < n; i++) if ((unsigned char)s[i] >= 0x80) return NO; return YES; }
 - (NSComparisonResult)compare:(NSString *)o options:(NSStringCompareOptions)mask {
     NSUInteger a, b; const char *x = [self _isim_bytes:&a], *y = [o _isim_bytes:&b];
+    /* non-literal comparison of non-ASCII text: by scalars of the canonical decompositions (é == e + U+0301), with
+       Unicode case folding and diacritic folding (StringExtras.m), as Apple's non-literal compare */
+    if (!(mask & (NSNumericSearch | NSLiteralSearch)) && (!all_ascii(x, a) || !all_ascii(y, b)))
+        return [self compare:o options:mask range:NSMakeRange(0, [self length]) locale:nil];
     if (mask & NSNumericSearch) {
         NSUInteger i = 0, j = 0;
         while (i < a && j < b) {
