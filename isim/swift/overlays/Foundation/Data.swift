@@ -78,6 +78,21 @@ public struct Data: Hashable, Sendable, RandomAccessCollection, MutableCollectio
             out.append(i + 2 < count ? Data.alphabet[Int(b2 & 63)] : UInt8(ascii: "="))
             i += 3
         }
+        // lines of 64 or 76 characters, ended by CR LF unless one of the two is chosen (none after the last line)
+        let lineLength = options.contains(.lineLength64Characters) ? 64 : options.contains(.lineLength76Characters) ? 76 : 0
+        if lineLength > 0, out.count > lineLength {
+            let cr = options.contains(.endLineWithCarriageReturn) || !options.contains(.endLineWithLineFeed)
+            let lf = options.contains(.endLineWithLineFeed) || !options.contains(.endLineWithCarriageReturn)
+            var lines = [UInt8](); lines.reserveCapacity(out.count + out.count / lineLength * 2)
+            for (n, c) in out.enumerated() {
+                if n > 0, n % lineLength == 0 {
+                    if cr { lines.append(0x0D) }
+                    if lf { lines.append(0x0A) }
+                }
+                lines.append(c)
+            }
+            out = lines
+        }
         return String(decoding: out, as: UTF8.self)
     }
     public func base64EncodedData(options: Base64EncodingOptions = []) -> Data { Data(base64EncodedString(options: options).utf8) }

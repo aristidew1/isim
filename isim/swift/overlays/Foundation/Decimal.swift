@@ -131,7 +131,25 @@ public struct Decimal: Hashable, Comparable, Sendable, CustomStringConvertible, 
   public var ulp: Decimal { _nan ? .nan : Decimal(_neg: false, [1], Int(_exp)) }
   public var nextUp: Decimal { self + ulp }
   public var nextDown: Decimal { self - ulp }
-  var doubleValue: Double { _nan ? .nan : Double(description) ?? .nan }
+  /// As iOS computes it (swift-foundation's Decimal.doubleValue): the 128-bit mantissa's 16-bit words by Horner's rule,
+  /// then one division (or multiplication) by 10 per unit of exponent: 123.456 is 123.45599999999999.
+  var doubleValue: Double {
+    if _nan { return .nan }
+    var hi: UInt64 = 0, lo: UInt64 = 0                  // the mantissa (at most 38 digits < 2^128)
+    for limb in _limbs.reversed() {
+      let l = lo.multipliedFullWidth(by: 1_000_000_000)
+      let (nlo, carry) = l.low.addingReportingOverflow(UInt64(limb))
+      lo = nlo
+      hi = hi &* 1_000_000_000 &+ l.high &+ (carry ? 1 : 0)
+    }
+    var d = 0.0
+    for i in stride(from: 7, through: 0, by: -1) {
+      let word = i >= 4 ? (hi >> UInt64(16 * (i - 4))) & 0xffff : (lo >> UInt64(16 * i)) & 0xffff
+      d = d * 65536 + Double(word)
+    }
+    if _exp < 0 { for _ in Int(_exp)..<0 { d /= 10.0 } } else { for _ in 0..<Int(_exp) { d *= 10.0 } }
+    return _neg ? -d : d
+  }
   public mutating func negate() { if !_limbs.isEmpty { _neg.toggle() } }
 
   public var description: String {

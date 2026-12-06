@@ -248,10 +248,16 @@ static id collection_operator(id collection, NSString *keyPath) {
     if ([op isEqualToString:@"count"]) return @(items.count);
     NSMutableArray *vals = [NSMutableArray array];
     for (id o in items) { id v = rest ? [o valueForKeyPath:rest] : o; if (v && v != [NSNull null]) [vals addObject:v]; }
+    /* like iOS: decimal arithmetic, NSDecimalNumber results ("30.3333333333333333333333333333333333333"); a nil value
+     * adds nothing but counts in the average; the average of an empty collection is nil */
     if ([op isEqualToString:@"sum"] || [op isEqualToString:@"avg"]) {
-        double s = 0; for (id v in vals) s += [v doubleValue];
-        if ([op isEqualToString:@"avg"]) return vals.count ? @(s / (double)vals.count) : nil;
-        return @(s);
+        NSDecimalNumber *sum = [NSDecimalNumber zero];
+        for (id v in vals) {
+            NSDecimal d = [v respondsToSelector:@selector(decimalValue)] ? [v decimalValue] : [@([v doubleValue]) decimalValue];
+            sum = [sum decimalNumberByAdding:[NSDecimalNumber decimalNumberWithDecimal:d]];
+        }
+        if ([op isEqualToString:@"sum"]) return sum;
+        return items.count ? [sum decimalNumberByDividingBy:[NSDecimalNumber decimalNumberWithDecimal:[@(items.count) decimalValue]]] : nil;
     }
     if ([op isEqualToString:@"max"] || [op isEqualToString:@"min"]) {
         id best = nil;

@@ -64,13 +64,22 @@ static int dec_drop(dec *x, int drop, NSRoundingMode mode) {
     if (!x->nd && !up) { x->neg = 0; x->exp = 0; }
     return inexact;
 }
-/* back to an NSDecimal: 38 digits, exponent -128...127 */
+/* whether the digits fit NSDecimal's 128-bit mantissa (at most 2^128 - 1: 39 digits when they start low enough) */
+static int dec_fits(const unsigned char *d, int nd) {
+    static const char max[] = "340282366920938463463374607431768211455";
+    if (nd != 39) return nd < 39;
+    for (int i = 0; i < 39; i++) if (d[i] != max[i] - '0') return d[i] < max[i] - '0';
+    return 1;
+}
+/* the digits to drop so the rest fits the mantissa (Foundation's _fitMantissa divides by 10 until it fits) */
+static int dec_excess(const dec *x) { int k = x->nd > 39 ? x->nd - 39 : 0; return k + !dec_fits(x->d, x->nd - k); }
+/* back to an NSDecimal: the 128-bit mantissa (38 or 39 digits), exponent -128...127 */
 static NSCalculationError to_ns(dec *x, NSDecimal *out, NSRoundingMode mode) {
     NSCalculationError err = NSCalculationNoError;
     memset(out, 0, sizeof *out);
     if (x->nan) { out->_isNegative = 1; return NSCalculationNoError; }
     dec_trim(x);
-    if (x->nd > 38) { if (dec_drop(x, x->nd - 38, mode)) err = NSCalculationLossOfPrecision; if (x->nd > 38) dec_drop(x, 1, mode); }
+    if (dec_excess(x)) { if (dec_drop(x, dec_excess(x), mode)) err = NSCalculationLossOfPrecision; if (dec_excess(x)) dec_drop(x, 1, mode); }
     dec_strip(x);
     while (x->exp > 127 && x->nd && x->nd < 38) { x->d[x->nd++] = 0; x->exp--; }
     if (x->exp > 127 && x->nd) { out->_isNegative = 1; return NSCalculationOverflow; }   /* NaN */
@@ -228,10 +237,40 @@ NSCalculationError NSDecimalSubtract(NSDecimal *result, const NSDecimal *l, cons
 NSCalculationError NSDecimalMultiply(NSDecimal *result, const NSDecimal *l, const NSDecimal *r, NSRoundingMode mode) {
     dec a, b, x; from_ns(&a, l); from_ns(&b, r); dec_mul(&x, &a, &b); return to_ns(&x, result, mode);
 }
+/* Foundation's division (NSDecimal.c, as swift-foundation 6.0 ports it): the dividend's mantissa times 10^38 divided
+ * by the divisor's, truncated, then cut to fit the 128-bit mantissa (truncated too): 1/3 has 38 digits, 91/3
+ * (30.3333333333333333333333333333333333333) 39 */
 NSCalculationError NSDecimalDivide(NSDecimal *result, const NSDecimal *l, const NSDecimal *r, NSRoundingMode mode) {
     dec a, b, x; from_ns(&a, l); from_ns(&b, r);
-    if (dec_div(&x, &a, &b)) { to_ns(&x, result, mode); return NSCalculationDivideByZero; }
-    return to_ns(&x, result, mode);
+    if (a.nan || b.nan || !b.nd || !a.nd) {
+        if (dec_div(&x, &a, &b)) { to_ns(&x, result, mode); return NSCalculationDivideByZero; }
+        return to_ns(&x, result, mode);
+    }
+    memset(&x, 0, sizeof x);
+    unsigned char rem[DMAX]; int nr = 0;
+    for (int i = 0; i < a.nd + 38; i++) {
+        int digit = i < a.nd ? a.d[i] : 0, qd = 0;
+        if (nr || digit) { if (nr < DMAX) rem[nr++] = (unsigned char)digit; }
+        while (cmp_int(rem, nr, b.d, b.nd) >= 0) {
+            int borrow = 0;
+            for (int j = 0; j < nr; j++) {
+                int dr = rem[nr - 1 - j], db = j < b.nd ? b.d[b.nd - 1 - j] : 0, s2 = dr - db - borrow;
+                borrow = s2 < 0; rem[nr - 1 - j] = (unsigned char)(s2 + (borrow ? 10 : 0));
+            }
+            int lead = 0; while (lead < nr && !rem[lead]) lead++;
+            memmove(rem, rem + lead, nr - lead); nr -= lead;
+            qd++;
+        }
+        if (x.nd < DMAX - 1) x.d[x.nd++] = (unsigned char)qd;
+    }
+    x.exp = a.exp - b.exp - 38;
+    dec_trim(&x);
+    int k = dec_excess(&x);
+    if (k) { x.nd -= k; x.exp += k; }                   /* truncated */
+    NSCalculationError err = to_ns(&x, result, mode);
+    x.neg = a.neg != b.neg;
+    if (result->_length) result->_isNegative = (unsigned)x.neg;
+    return err;
 }
 NSCalculationError NSDecimalPower(NSDecimal *result, const NSDecimal *number, NSUInteger power, NSRoundingMode mode) {
     NSDecimal acc = {0}, base = *number;
@@ -313,6 +352,17 @@ static BOOL parse_decimal(NSString *str, id locale, NSDecimal *out) {
 @end
 static id<NSDecimalNumberBehaviors> default_behavior;
 
+/* NSDecimal to double the way iOS's Foundation computes it (swift-foundation's Decimal.doubleValue): the mantissa's 16-bit
+ * words by Horner's rule, then one division (or multiplication) by 10 per unit of exponent, so 123.456 is
+ * 123.45599999999999, not the nearest double */
+static double isim_decimal_double(const NSDecimal *n) {
+    if (!n->_length) return n->_isNegative ? NAN : 0;
+    double d = 0;
+    for (int i = (int)(n->_length < 8 ? n->_length : 8) - 1; i >= 0; i--) d = d * 65536 + n->_mantissa[i];
+    if (n->_exponent < 0) for (int e = n->_exponent; e < 0; e++) d /= 10.0;
+    else for (int e = 0; e < n->_exponent; e++) d *= 10.0;
+    return n->_isNegative ? -d : d;
+}
 @implementation NSDecimalNumber { NSDecimal _d; }
 - (instancetype)initWithDecimal:(NSDecimal)dcm {
     if ((self = [super init])) { _d = dcm; NSDecimalCompact(&_d); }
@@ -360,7 +410,7 @@ DEC_INIT(initWithFloat:, float, numberWithFloat) DEC_INIT(initWithBool:, BOOL, n
 + (void)setDefaultBehavior:(id<NSDecimalNumberBehaviors>)b { default_behavior = b; }
 - (NSDecimal)decimalValue { return _d; }
 - (void)_isim_getNumber:(isim_numv *)v { v->t = ISIM_NUM_DBL; v->d = self.doubleValue; }
-- (double)doubleValue { return NSDecimalIsNotANumber(&_d) ? NAN : [NSDecimalString(&_d, nil) doubleValue]; }
+- (double)doubleValue { return isim_decimal_double(&_d); }
 - (long long)longLongValue { return (long long)self.doubleValue; }
 - (unsigned long long)unsignedLongLongValue { return (unsigned long long)self.doubleValue; }
 - (BOOL)boolValue { return _d._length != 0; }
