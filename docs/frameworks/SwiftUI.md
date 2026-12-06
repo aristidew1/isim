@@ -293,7 +293,7 @@
 
 | API / feature | Status | iOS | Notes |
 |---|---|---|---|
-| `withAnimation` (incl. `completion:`) | ✅ | ≤17 | animates the next render (frames, opacity, transforms, colors) |
+| `withAnimation` (incl. `completion:`), `withTransaction` | ✅ | ≤17 | animates the next render (frames, opacity, transforms, colors); not isolated to the main actor, like Apple's (called off the main thread, the change renders without the animation); tested (test_sdk_module_surface.py) |
 | `.animation(_:value:)` | ✅ | ≤17 | animates its subtree when the value changes |
 | Curves & springs (`.easeInOut`, `.spring`, `.bouncy`, `.snappy`, `.smooth`, `timingCurve`, `interpolatingSpring`), repeat/delay/speed | ✅ | ≤17 | standard curves, exact cubic Bézier `timingCurve` / `UnitCurve`, damped springs from duration + bounce or mass / stiffness / damping (`Spring` values, velocity, settling duration), `repeatCount` (autoreversing plays) / `repeatForever`, delay, speed, on UIKit's animation engine. Tested (HelloDrawing -shapes: positions over time) |
 | Transitions (`.opacity`, `.scale`, `.slide`, `.move`, `.offset`, `.push`, `asymmetric`, `combined`) | ✅ | ≤17 | insertion and removal of each kind play from / to where the view is (not riding along with its container's change): fade, scale about the anchor, slide in from the leading edge and out to the trailing one, move from an edge, offset, push (moving and fading), asymmetric, combined; `.animation(_:)` on a transition. Tested (HelloDrawing -shapes: positions, sizes and opacity over time) |

@@ -190,12 +190,17 @@ public struct Spring: Hashable, Sendable {
     }
 }
 
-@MainActor public func withAnimation<Result>(_ animation: Animation? = .default, _ body: () throws -> Result) rethrows -> Result {
+/// Like Apple's, callable from any context (it is not isolated to the main actor): on the main thread the changes made
+/// in `body` render with `animation`; on another thread they render without one (SwiftUI's transaction is the main
+/// thread's).
+public func withAnimation<Result>(_ animation: Animation? = .default, _ body: () throws -> Result) rethrows -> Result {
     let r = try body()
-    if let animation { _AnimationContext.pending = animation; _AnimationContext.pendingStamp = Date().timeIntervalSinceReferenceDate }
+    if let animation, Thread.isMainThread {
+        MainActor.assumeIsolated { _AnimationContext.pending = animation; _AnimationContext.pendingStamp = Date().timeIntervalSinceReferenceDate }
+    }
     return r
 }
-@MainActor public func withAnimation<Result>(_ animation: Animation? = .default, _ body: () throws -> Result, completion: @escaping () -> Void) rethrows -> Result {
+public func withAnimation<Result>(_ animation: Animation? = .default, _ body: () throws -> Result, completion: @escaping () -> Void) rethrows -> Result {
     let r = try withAnimation(animation, body)
     let d = animation.map { ($0.duration + $0.delayTime) / $0.speedFactor } ?? 0
     DispatchQueue.main.asyncAfter(deadline: .now() + d) { completion() }
