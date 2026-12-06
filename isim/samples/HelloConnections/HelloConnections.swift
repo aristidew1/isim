@@ -51,7 +51,7 @@ final class ResultsViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let c = tableView.dequeueReusableCell(withIdentifier: "c", for: indexPath)
-        let cfg = c.defaultContentConfiguration()
+        var cfg = c.defaultContentConfiguration()
         cfg.text = rows[indexPath.row].0; cfg.secondaryText = rows[indexPath.row].1
         c.contentConfiguration = cfg
         return c

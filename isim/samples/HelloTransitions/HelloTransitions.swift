@@ -349,7 +349,7 @@ final class EmptyStateViewController: UIViewController {
     }
     override func updateContentUnavailableConfiguration(using state: UIContentUnavailableConfigurationState) {
         if !items.isEmpty { contentUnavailableConfiguration = nil; label.text = items.joined(separator: ", "); print("inbox shows \(items.count) items"); return }
-        let config = UIContentUnavailableConfiguration.empty()
+        var config = UIContentUnavailableConfiguration.empty()
         config.image = UIImage(systemName: "envelope")
         config.text = "No Mail"
         config.secondaryText = "New messages appear here."

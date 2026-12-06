@@ -137,7 +137,7 @@ final class ShelfViewController: UIViewController {
         view.addSubview(collectionView)
 
         let card = UICollectionView.CellRegistration<UICollectionViewCell, Book> { cell, _, book in
-            let content = UIListContentConfiguration.cell()
+            var content = UIListContentConfiguration.cell()
             content.text = book.title
             content.textProperties.color = .white
             content.textProperties.font = .systemFont(ofSize: 20, weight: .bold)
@@ -147,7 +147,7 @@ final class ShelfViewController: UIViewController {
             cell.accessibilityIdentifier = "featured-\(book.id)"
         }
         let cover = UICollectionView.CellRegistration<UICollectionViewCell, Book> { cell, _, book in
-            let content = UIListContentConfiguration.subtitleCell()
+            var content = UIListContentConfiguration.subtitleCell()
             content.text = book.title
             content.secondaryText = "Book \(book.id)"
             cell.contentConfiguration = content
@@ -156,7 +156,7 @@ final class ShelfViewController: UIViewController {
             cell.accessibilityIdentifier = "book-\(book.id)"
         }
         let header = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(elementKind: UICollectionView.elementKindSectionHeader) { view, _, indexPath in
-            let content = UIListContentConfiguration.plainHeader()
+            var content = UIListContentConfiguration.plainHeader()
             content.text = indexPath.section == 0 ? "Featured" : "All books"
             view.contentConfiguration = content
         }
@@ -223,7 +223,7 @@ final class ListViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "List"
-        let config = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
+        var config = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
         config.headerMode = .supplementary
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: UICollectionViewCompositionalLayout.list(using: config))
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -235,7 +235,7 @@ final class ListViewController: UIViewController {
         }
         let cellReg = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, name in
             guard let row = self?.rows[name] else { return }
-            let content = cell.defaultContentConfiguration()
+            var content = cell.defaultContentConfiguration()
             content.text = row.name
             content.secondaryText = row.detail
             content.secondaryTextProperties.numberOfLines = 0
@@ -244,7 +244,7 @@ final class ListViewController: UIViewController {
             cell.accessibilityIdentifier = "row-\(name)"
         }
         let headerReg = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(elementKind: UICollectionView.elementKindSectionHeader) { view, _, indexPath in
-            let content = UIListContentConfiguration.groupedHeader()
+            var content = UIListContentConfiguration.groupedHeader()
             content.text = indexPath.section == 0 ? "GROCERIES" : "PANTRY"
             view.contentConfiguration = content
         }

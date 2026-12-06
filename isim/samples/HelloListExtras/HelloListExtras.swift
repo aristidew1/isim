@@ -37,27 +37,55 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     let dark = UITraitCollection(UITraitUserInterfaceStyle.self, value: .dark)
     let compact = dark.replacing(UITraitHorizontalSizeClass.self, value: .compact)
     let traits = dark.userInterfaceStyle == .dark && compact.horizontalSizeClass == .compact && compact.userInterfaceStyle == .dark
-    let c = UIListContentConfiguration.cell()   // a class in isim (a value on iOS: `var` there)
+    var c = UIListContentConfiguration.cell()
     c.text = "Centered"; c.image = UIImage(systemName: "star")
     let transform: UIListContentConfiguration.TextProperties.TextTransform = .none
     let natural: UIListContentConfiguration.TextProperties.TextAlignment = .natural
+    var alpha: CGFloat = 1                       // UIListContentConfiguration.alpha is iOS 18's
+    if #available(iOS 18.0, *) { alpha = c.alpha == 1 ? 0.5 : -1; c.alpha = 0.5 }
     let defaults = c.textProperties.alignment == natural && c.textProperties.transform == transform && c.textProperties.lineBreakMode == .byTruncatingTail
-        && c.alpha == 1 && UIListContentConfiguration.ImageProperties.standardDimension == -CGFloat.greatestFiniteMagnitude
-    c.textProperties.alignment = .center; c.textProperties.adjustsFontSizeToFitWidth = true; c.alpha = 0.5; c.imageToTextPadding = 4
+        && alpha >= 0 && UIListContentConfiguration.ImageProperties.standardDimension == -CGFloat.greatestFiniteMagnitude
+    c.textProperties.alignment = .center; c.textProperties.adjustsFontSizeToFitWidth = true; c.imageToTextPadding = 4
     let v = UIListContentView(configuration: c)
     v.frame = CGRect(x: 0, y: 0, width: 320, height: 44); v.layoutIfNeeded()
     let label = v.subviews.compactMap { $0 as? UILabel }.first
     let image = v.subviews.compactMap { $0 as? UIImageView }.first
-    let list = label?.textAlignment == .center && label?.adjustsFontSizeToFitWidth == true && label?.alpha == 0.5
+    let list = label?.textAlignment == .center && label?.adjustsFontSizeToFitWidth == true && label?.alpha == alpha
         && Int((label?.frame.minX ?? 0) - (image.map { $0.frame.maxX } ?? 0)) < 16
-    let u = UIContentUnavailableConfiguration.empty()
+    var u = UIContentUnavailableConfiguration.empty()
     u.text = "Nothing"; u.alignment = .natural
     u.background.backgroundColor = .systemRed; u.background.cornerRadius = 12
     u.buttonProperties.role = .destructive; u.textProperties.lineBreakMode = .byWordWrapping
     let uv = UIContentUnavailableView(configuration: u)
-    let unavailable = uv.backgroundColor == .systemRed && uv.layer.cornerRadius == 12 && uv.configuration.buttonProperties.role == .destructive
-        && uv.configuration.textProperties.lineBreakMode == .byWordWrapping
+    let shown = uv.configuration as? UIContentUnavailableConfiguration      // UIContentView's configuration, as on iOS
+    let unavailable = uv.backgroundColor == .systemRed && uv.layer.cornerRadius == 12 && shown?.buttonProperties.role == .destructive
+        && shown?.textProperties.lineBreakMode == .byWordWrapping
     log("x872 traits \(traits) defaults \(defaults) list \(list) unavailable \(unavailable)")
+}
+
+// MARK: - configuration values: copies never change with the original (structs, as on iOS)
+@MainActor func valueChecks() {
+    var a = UIListContentConfiguration.cell()
+    a.text = "original"
+    var b = a
+    b.text = "changed"
+    b.textProperties.numberOfLines = 3                         // a nested value changes in place, in b only
+    var bg = UIBackgroundConfiguration.clear()
+    bg.cornerRadius = 4
+    var bg2 = bg
+    bg2.cornerRadius = 9
+    // a cell keeps its own copy: changing the value afterwards does not change the cell's
+    let cell = UICollectionViewListCell(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
+    cell.contentConfiguration = a
+    cell.backgroundConfiguration = bg
+    a.text = "later"
+    bg.cornerRadius = 1
+    let shown = (cell.contentConfiguration as? UIListContentConfiguration)?.text ?? "-"
+    let shownCorner = Int(cell.backgroundConfiguration?.cornerRadius ?? -1)
+    let equal = UIListContentConfiguration.cell() == .cell() && Set([UIListContentConfiguration.valueCell(), .valueCell()]).count == 1
+        && a != b
+    log("values list \(b.text ?? "-"),\(shown) lines \(UIListContentConfiguration.cell().textProperties.numberOfLines),\(b.textProperties.numberOfLines) "
+        + "background \(Int(bg2.cornerRadius)),\(shownCorner) equal \(equal)")
 }
 
 // #872: UIShape(_:) and Resolved, the formatting panel's Swift helpers, writing tools coordinator members
@@ -142,7 +170,7 @@ final class TableViewController: UITableViewController {
     @objc final class Person: NSObject { @objc let name: String; init(_ n: String) { name = n } }
     override func viewDidLoad() {
         super.viewDidLoad()
-        x872Checks(); x872AccessoryChecks(); x872NameChecks(); x872MoreChecks()
+        x872Checks(); x872AccessoryChecks(); x872NameChecks(); x872MoreChecks(); valueChecks()
         title = "People"
         tableView.register(NameCell.self, forCellReuseIdentifier: "c")
         tableView.separatorInsetReference = .fromCellEdges; tableView.separatorInset = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
@@ -228,9 +256,9 @@ final class GridViewController: UICollectionViewController {
     override func collectionView(_ cv: UICollectionView, numberOfItemsInSection section: Int) -> Int { items.count }
     override func collectionView(_ cv: UICollectionView, cellForItemAt ip: IndexPath) -> UICollectionViewCell {
         let c = cv.dequeueReusableCell(withReuseIdentifier: "g", for: ip)
-        let content = UIListContentConfiguration.cell(); content.text = items[ip.item]
+        var content = UIListContentConfiguration.cell(); content.text = items[ip.item]
         c.contentConfiguration = content
-        let bg = UIBackgroundConfiguration.listPlainCell(); bg.backgroundColor = .systemTeal; bg.cornerRadius = 10
+        var bg = UIBackgroundConfiguration.listPlainCell(); bg.backgroundColor = .systemTeal; bg.cornerRadius = 10
         bg.strokeColor = .systemBlue; bg.strokeWidth = 2; bg.strokeOutset = 1
         c.backgroundConfiguration = bg
         c.accessibilityIdentifier = "grid-\(items[ip.item])"
@@ -258,10 +286,11 @@ final class ListsViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemGroupedBackground
-        let config = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
-        let sep = UIListSeparatorConfiguration(listAppearance: .insetGrouped); sep.color = .systemRed; sep.bottomSeparatorInsets = NSDirectionalEdgeInsets(top: 0, leading: 60, bottom: 0, trailing: 0)
+        var config = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
+        var sep = UIListSeparatorConfiguration(listAppearance: .insetGrouped); sep.color = .systemRed; sep.bottomSeparatorInsets = NSDirectionalEdgeInsets(top: 0, leading: 60, bottom: 0, trailing: 0)
         config.separatorConfiguration = sep
         config.itemSeparatorHandler = { ip, s in
+            var s = s                                // a value: change the copy and return it
             if ip.item == 1 { s.bottomSeparatorVisibility = .hidden }
             return s
         }
@@ -272,7 +301,7 @@ final class ListsViewController: UIViewController {
         view.addSubview(collectionView)
         let menu = UIMenu(options: .singleSelection, children: ["Low", "High"].map { t in UIAction(title: t, state: t == "Low" ? .on : .off) { _ in } })
         let cellReg = UICollectionView.CellRegistration<UICollectionViewListCell, String> { cell, ip, item in
-            let content = UIListContentConfiguration.cell()
+            var content = UIListContentConfiguration.cell()
             switch item {
             case "Priority": content.text = item; cell.accessories = [.popUpMenu(menu) { m in log("popup now \(m.children.first { ($0 as? UIAction)?.state == .on }?.title ?? "-")") }]
             case "Attributed":
@@ -286,7 +315,7 @@ final class ListsViewController: UIViewController {
             cell.accessibilityIdentifier = "row-\(item)"
         }
         let headerReg = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(elementKind: UICollectionView.elementKindSectionHeader) { header, _, _ in
-            let c = UIListContentConfiguration.prominentInsetGroupedHeader(); c.text = "Prominent"; header.contentConfiguration = c
+            var c = UIListContentConfiguration.prominentInsetGroupedHeader(); c.text = "Prominent"; header.contentConfiguration = c
         }
         source = UICollectionViewDiffableDataSourceReference(collectionView: collectionView) { cv, ip, item in
             let name = item as! String
@@ -303,13 +332,14 @@ final class ListsViewController: UIViewController {
         let sub = outline.ofParentItem("Fruit")
         log("children snapshot \(sub.items.map { $0 as! String }.joined(separator: ","))")
         // a list content view on its own, with its layout guides
-        let c = UIListContentConfiguration.subtitleCell(); c.text = "Guide"; c.secondaryText = "secondary"; c.image = UIImage(systemName: "star")
+        var c = UIListContentConfiguration.subtitleCell(); c.text = "Guide"; c.secondaryText = "secondary"; c.image = UIImage(systemName: "star")
         contentView.configuration = c
         contentView.frame = CGRect(x: 0, y: 580, width: view.bounds.width, height: 60)
         view.addSubview(contentView)
         if #available(iOS 18.0, *) {
-            let shadow = UIBackgroundConfiguration.listCell(); shadow.shadowProperties.opacity = 0.3; shadow.backgroundInsets = NSDirectionalEdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4)
-            log("background copy keeps \(((shadow.copy() as! UIBackgroundConfiguration).shadowProperties.opacity) == 0.3)")
+            var shadow = UIBackgroundConfiguration.listCell(); shadow.shadowProperties.opacity = 0.3; shadow.backgroundInsets = NSDirectionalEdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4)
+            var other = shadow; other.shadowProperties.opacity = 0.9      // a value: the copy changes alone
+            log("background copy keeps \(shadow.shadowProperties.opacity == 0.3 && other.shadowProperties.opacity == 0.9)")
         }
     }
     // badges: supplementary items anchored at the items' top trailing corner, half outside

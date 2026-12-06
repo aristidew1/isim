@@ -17,19 +17,23 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) NSInteger item;
 @end
 
-/* content configurations (iOS 14) */
+/* content configurations (iOS 14)
+   Swift: UIListContentConfiguration (with its TextProperties and ImageProperties) and UIBackgroundConfiguration are
+   structs of the UIKit overlay, as on iOS; these classes are their Objective-C side and their storage. Swift sees the
+   classes as __UIListContentConfiguration ... and the values in every API that takes or returns one (swift_bridge, as
+   Apple's API notes do); a value copies its object before it changes while shared, and on its way in and out. */
 /* isim: UIListContentConfiguration.TextProperties.TextAlignment (natural, center, justified). The property used to be
    an NSTextAlignment: setting its natural (4) or justified (3), as older binaries do, maps to the new cases */
 typedef NS_ENUM(NSInteger, UIListContentTextAlignment) { UIListContentTextAlignmentNatural, UIListContentTextAlignmentCenter,
     UIListContentTextAlignmentJustified } API_AVAILABLE(ios(14.0));  /* Swift: UIListContentConfiguration.TextProperties.TextAlignment (a typealias in the overlay) */
-NS_SWIFT_UI_ACTOR
+NS_SWIFT_NAME(__UIListContentTextProperties)
 @interface UIListContentTextProperties : NSObject <NSCopying>
 @property (nonatomic, strong) UIFont *font;
 @property (nonatomic, strong) UIColor *color;
 @property (nonatomic) UIListContentTextAlignment alignment;
 @property (nonatomic) NSInteger numberOfLines;
 @end
-NS_SWIFT_UI_ACTOR
+NS_SWIFT_NAME(__UIListContentImageProperties)
 @interface UIListContentImageProperties : NSObject <NSCopying>
 @property (nullable, nonatomic, strong) UIColor *tintColor;
 @property (nonatomic) CGSize reservedLayoutSize;
@@ -42,7 +46,7 @@ NS_SWIFT_UI_ACTOR
 @optional
 - (__kindof UIView *)makeContentView;
 @end
-NS_SWIFT_UI_ACTOR
+NS_SWIFT_NAME(__UIListContentConfiguration) __attribute__((swift_bridge("UIListContentConfiguration")))
 @interface UIListContentConfiguration : NSObject <UIContentConfiguration>
 + (instancetype)cellConfiguration;
 + (instancetype)subtitleCellConfiguration;
@@ -63,13 +67,17 @@ NS_SWIFT_UI_ACTOR
 @property (nonatomic) BOOL prefersSideBySideTextAndSecondaryText;
 @property (nonatomic) CGFloat textToSecondaryTextVerticalPadding;
 @property (nonatomic) NSDirectionalEdgeInsets directionalLayoutMargins;
+/* isim: the Swift value's setters of textProperties / secondaryTextProperties / imageProperties (they take a copy) */
+- (void)_isim_setTextProperties:(UIListContentTextProperties *)properties;
+- (void)_isim_setSecondaryTextProperties:(UIListContentTextProperties *)properties;
+- (void)_isim_setImageProperties:(UIListContentImageProperties *)properties;
 @end
 NS_SWIFT_UI_ACTOR
 @interface UIListContentView : UIView
 - (instancetype)initWithConfiguration:(UIListContentConfiguration *)configuration;
 @property (nonatomic, copy) UIListContentConfiguration *configuration;
 @end
-NS_SWIFT_UI_ACTOR
+NS_SWIFT_NAME(__UIBackgroundConfiguration) __attribute__((swift_bridge("UIBackgroundConfiguration")))
 @interface UIBackgroundConfiguration : NSObject <NSCopying>
 + (instancetype)listPlainCellConfiguration;
 + (instancetype)listGroupedCellConfiguration;
