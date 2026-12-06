@@ -76,7 +76,42 @@ func runChecks() {
     let data = try? NSKeyedArchiver.archivedData(withRootObject: both.fontDescriptor, requiringSecureCoding: true)
     let back = data.flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: UIFontDescriptor.self, from: $0) }
     check(back == both.fontDescriptor && back.map { UIFont(descriptor: $0, size: 0) } == both, "NSSecureCoding round trip")
+    metricChecks()
     print("font checks: \(checks - failures)/\(checks) passed")
+}
+
+/// San Francisco's metrics and iOS's text sizing, with the values iOS 18.6 gives on an iPhone 16 Pro (3x).
+func metricChecks() {
+    func m(_ f: UIFont) -> String { "\(f.ascender) \(f.descender) \(f.lineHeight) \(f.leading) \(f.capHeight) \(f.xHeight)" }
+    let system = UIFont.systemFont(ofSize: 17), body = UIFont.preferredFont(forTextStyle: .body)
+    check(system.ascender == 16.1865234375 && system.descender == -4.1005859375 && system.lineHeight == 20.287109375 && system.leading == 0 &&
+          system.capHeight == 11.97802734375 && system.xHeight == 8.9482421875, "system font 17 pt: SF Pro's metrics (\(m(system)))")
+    // a text style's leading is its line spacing (body 22 pt) less the line height, computed per em as iOS does
+    let styles: [(UIFont.TextStyle, CGFloat, CGFloat)] = [(.largeTitle, 34, 0.4257812499999978), (.title1, 28, 0.5859374999999973),
+        (.title2, 22, 1.7460937499999996), (.title3, 20, 1.1328125), (.headline, 17, 1.712890625000001), (.body, 17, 1.712890625000001),
+        (.callout, 16, 1.90625), (.subheadline, 15, 2.099609374999999), (.footnote, 13, 2.4863281249999996), (.caption1, 12, 1.6796874999999991),
+        (.caption2, 11, -0.12695312499999933)]
+    let wrong = styles.filter { UIFont.preferredFont(forTextStyle: $0.0).pointSize != $0.1 || UIFont.preferredFont(forTextStyle: $0.0).leading != $0.2 }
+    check(wrong.isEmpty, "text styles: sizes and leading (\(wrong.map { "\($0.0.rawValue) \(UIFont.preferredFont(forTextStyle: $0.0).leading)" }))")
+    let large = UIFont.preferredFont(forTextStyle: .largeTitle), headline = UIFont.preferredFont(forTextStyle: .headline)
+    check(large.xHeight == 17.265625 && headline.xHeight == 9.07275390625 && UIFont.preferredFont(forTextStyle: .title2).xHeight == 11.365234375 &&
+          UIFont.monospacedSystemFont(ofSize: 17, weight: .regular).xHeight == 8.98974609375, "x-heights follow the optical size and weight (\(m(large)))")
+    // Dynamic Type: iOS's table per text style, not one ratio for all
+    let xxxl = UITraitCollection(preferredContentSizeCategory: .extraExtraExtraLarge), ax5 = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+    let sizes = [UIFont.preferredFont(forTextStyle: .body, compatibleWith: xxxl).pointSize, UIFont.preferredFont(forTextStyle: .body, compatibleWith: ax5).pointSize,
+                 UIFont.preferredFont(forTextStyle: .largeTitle, compatibleWith: ax5).pointSize, UIFont.preferredFont(forTextStyle: .caption2, compatibleWith: ax5).pointSize,
+                 UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: UITraitCollection(preferredContentSizeCategory: .extraSmall)).pointSize]
+    let scaled = UIFontMetrics(forTextStyle: .body).scaledValue(for: 10, compatibleWith: ax5)
+    check(sizes == [23, 53, 60, 40, 12] && abs(scaled - 85.0 / 3) < 1e-9, "Dynamic Type sizes \(sizes), UIFontMetrics scaled value \(scaled)")
+    // text sizes: NSString's are not rounded; a label's are rounded up to pixels
+    let label = UILabel(); label.font = body; label.text = "Hello"
+    check(abs(label.intrinsicContentSize.height - 61.0 / 3) < 1e-9 && ("Hello" as NSString).size(withAttributes: [.font: system]).height == 20.287109375,
+          "a body label is 20.333 pt high, a 17 pt string 20.287 (\(label.intrinsicContentSize.height))")
+    let five = ["The", "quick", "brown", "fox", "jumps"].joined(separator: "\n") as NSString
+    let r = five.boundingRect(with: CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading],
+                              attributes: [.font: body], context: nil)
+    let r0 = five.boundingRect(with: CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], attributes: [.font: body], context: nil)
+    check(r.height == 110 && abs(r0.height - 5 * 20.287109375) < 1e-9, "boundingRect: five body lines are 110 pt with the font leading (\(r.height), \(r0.height) without)")
 }
 
 final class FontsViewController: UIViewController {

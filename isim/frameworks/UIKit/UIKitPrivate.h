@@ -87,6 +87,11 @@ void isim_ui_draw_glass(CGRect r, CGFloat radius, UIColor *_Nullable tint, int f
 
 /* text */
 void isim_ui_register_app_fonts(void);
+/* a length rounded up to the screen's pixels (1/3 pt on a 3x iPhone), as UIKit rounds text sizes (UILabel, controls) */
+CGFloat isim_ui_ceil_pixels(CGFloat v);
+CGSize isim_ui_ceil_size(CGSize s);
+UIFont *isim_ui_preferred_font(NSString *style, NSString *_Nullable category);   /* a text style in a category (nil: Settings') */
+/* the text's size rounded up to pixels (the host's size is not rounded) */
 CGSize isim_ui_measure(NSString *text, UIFont *font, CGFloat maxWidth, NSInteger lines);
 CGPoint isim_ui_text_end_point(NSString *text, UIFont *font, CGFloat maxWidth);  /* where a caret after the text goes */
 void isim_ui_draw_text(NSString *text, UIFont *font, UIColor *color, CGRect rect, NSTextAlignment align, NSInteger lines, CGFloat alpha);

@@ -842,13 +842,13 @@ struct _BorderedButtonBody: View {
             case .mini: return (8, 3, 6)
             case .small: return (10, 5, 7)
             case .regular: return (12, 7, 8)
-            case .large: return (20, 14, 12)
+            case .large: return (20, 15, 12)          // iOS: a large prominent button is 50.333 pt high (20.333 + 2 * 15)
             case .extraLarge: return (24, 17, 14)
             }
         }()
         let fill: Color = prominent ? (configuration.role == .destructive ? .red : (tint ?? .accentColor)) : Color("fill") { .tertiarySystemFill }
+        // the label keeps the environment's font at every size (iOS 18: a large prominent button's title is regular body)
         let label = configuration.label
-            .font(size == .large || size == .extraLarge ? .body.weight(prominent ? .semibold : .regular) : nil)
             .foregroundStyle(prominent ? Color.white : (configuration.role == .destructive ? .red : (tint ?? .accentColor)))
             .padding(.horizontal, shape.kind == .circle ? v : h).padding(.vertical, v)
         return Group {

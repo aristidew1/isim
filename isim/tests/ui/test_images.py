@@ -22,7 +22,8 @@ def test_images(launch):
     assert re.search(r"jpeg [0-9]+ bytes sig ffd8", log), "JPEG export"
     assert "renderer png decodes: true" in log, "renderer pngData decodes"
     assert "context image 40x40 scale 2" in log and close(shot, 320, 140, (52, 199, 89)), "UIGraphicsBeginImageContext"
-    assert re.search(r"UILabel \(20 230; 2[0-9][0-9] x 30\) id=attributed", dump), "attributed label: one line, sized"
+    # one line of 24 pt text: 28.64 pt (24 * 2444 / 2048, as on iOS), 28.667 on the pixel grid
+    assert re.search(r"UILabel \(20 230; 2[0-9][0-9](\.[0-9]+)? x 28\.6667\) id=attributed", dump), "attributed label: one line, sized"
     red = count_px(shot, (70, 232, 60, 30), lambda c: c[0] > 0.85 * 255 and c[1] < 0.4 * 255 and c[2] < 0.35 * 255)
     assert close(shot, 250, 236, (255, 204, 0)) and red > 0.02 * 60 * 30, "attributed runs: red, highlighted"
     assert re.search(r"measured 1[0-9][0-9]x3[0-9], wrapped height [4-9][0-9]", log), "measuring with attributes"

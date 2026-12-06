@@ -87,9 +87,11 @@ def test_effects(launch):
     f1 = screen_frames(t1)
     off = f["row-2"][1] - f1["row-2"][1]                                 # exact: the log rounds, a held drag stops mid-pixel
     top, x0 = f["row-2"][1] - 80, f1["row-2"][0] + 10                    # the scroll view's top (row 2 started at 80)
-    k = int((off + 1) // 40)                                             # the row at top + 1 (under 1 pt left: the next)
+    # the row 2 pt below the scroll view's top (under 2 pt left: the next); not the pixel row the top edge crosses, which
+    # is antialiased against the clip when the scroll view sits between pixels (text lines above it are 20.333 pt)
+    k = int((off + 2) // 40)
     want = 255 * (off - 40 * k) / 40
-    p = px(end, x0, top + 1)
+    p = px(end, x0, top + 2)
     assert abs(p[0] - want) < 45 and p[2] > 230, \
         f"scrollTransition: the row leaving the top fades with its hidden fraction: {p} want r~{want:.0f} (offset {off})"
     solid = px(end, x0, top + (40 * (k + 1) - off) + 20)

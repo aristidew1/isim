@@ -57,8 +57,8 @@ def package(root, version, ctx):
         shutil.copy(os.path.join(root, t), os.path.join(stage, "bin"))
     shutil.copy(os.path.join(root, "..", "install.sh"), os.path.join(stage, "bin", "isim-install.sh"))   # `isim update`
     shutil.copytree(os.path.join(root, "out/sdk"), os.path.join(stage, "sdk"), symlinks=True)
-    os.makedirs(os.path.join(stage, "share/fonts"))                       # isim's UI fonts (OFL)
-    for f in glob.glob(os.path.join(root, "fonts/*.ttf")) + [os.path.join(root, "fonts/LICENSE-OFL.txt")]:
+    os.makedirs(os.path.join(stage, "share/fonts"))                       # isim's UI fonts (OFL), as built (fontmetrics.py)
+    for f in glob.glob(os.path.join(root, "out/share/fonts/*.ttf")) + [os.path.join(root, "fonts/LICENSE-OFL.txt")]:
         shutil.copy(f, os.path.join(stage, "share/fonts"))
     shutil.copytree(os.path.join(root, "out/share/icons"), os.path.join(stage, "share/icons"))   # app icon (icons/)
     shutil.copytree(os.path.join(root, "out/swift/resource"), os.path.join(stage, "swift/resource"), symlinks=True)   # isim swiftc

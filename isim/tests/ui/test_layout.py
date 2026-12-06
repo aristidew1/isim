@@ -37,27 +37,29 @@ def test_grid(launch):
     grid = app.view_dump()
     app.screenshot("grid")
     app.tap_id("switch")
-    switched = app.wait_view(r"\(0 29; [0-9.]+ x 21\) id=any-2", what="AnyLayout switches to a VStack")
+    # texts are 20.333 pt high (iOS: 20.287 on the pixel grid); stacked texts are spaced by their leading (2 pt)
+    switched = app.wait_view(r"\(0 22\.3333; [0-9.]+ x 20\.3333\) id=any-2", what="AnyLayout switches to a VStack")
     assert app.quit() == 0, "exits cleanly"
 
-    assert right(grid, "qty-apples") == right(grid, "qty-kiwi") and \
+    # (frames between pixels print with 6 digits: compare to a hundredth)
+    assert abs(right(grid, "qty-apples") - right(grid, "qty-kiwi")) < 0.01 and \
         frame(grid, "qty-apples")[0] != frame(grid, "qty-kiwi")[0], "Grid: trailing column alignment"
-    assert right(grid, "span") == right(grid, "qty-apples"), "Grid: gridCellColumns spans both columns"
+    assert abs(right(grid, "span") - right(grid, "qty-apples")) < 0.01, "Grid: gridCellColumns spans both columns"
     # rows 30 pt with GridItem's default 8 pt gap, centred in the 70 pt grid; columns `spacing` (10) apart
-    assert frame(grid, "h1") == (0, 43.5, 40, 21) and frame(grid, "h2") == (50, 5.5, 40, 21), \
+    assert frame(grid, "h1") == (0, 43.8333, 40, 20.3333) and frame(grid, "h2") == (50, 5.83333, 40, 20.3333), \
         "LazyHGrid fills rows, then columns"
     assert "text=Short" in grep(grid, r"id=fits-narrow", after=2) and \
         "text=Wide label" in grep(grid, r"id=fits-wide", after=1), "ViewThatFits picks what fits"
-    assert frame(grid, "tag-protocol")[:2] == (0, 35) and frame(grid, "tag-wraps")[:2] == (0, 70), \
+    assert frame(grid, "tag-protocol")[:2] == (0, 34.3333) and frame(grid, "tag-wraps")[:2] == (0, 68.6667), \
         "custom Layout (flow) wraps"
-    assert re.search(r"\([1-9][0-9.]* 0; [0-9.]+ x 21\) id=any-2", grid) and \
-        re.search(r"\(0 29; [0-9.]+ x 21\) id=any-2", switched), "AnyLayout switches HStack -> VStack"
+    assert re.search(r"\([1-9][0-9.]* 0; [0-9.]+ x 20\.3333\) id=any-2", grid) and \
+        re.search(r"\(0 22\.3333; [0-9.]+ x 20\.3333\) id=any-2", switched), "AnyLayout switches HStack -> VStack"
 
 
 def test_align(launch):
     app = launch("HelloLayout")
     app.wait_tap_id("tab-Align")
-    app.wait_view(r"id=widest text=widest 149")
+    app.wait_view(r"id=widest text=widest 148")
     app.wait_still()
     align = app.view_dump()
     app.screenshot("align")
@@ -69,14 +71,14 @@ def test_align(launch):
     assert frame(align, "guide-b")[0] == 24, "alignmentGuide offsets a view"
     row1, row2 = x_of(line_near(align, r"text=User:", -1)), x_of(line_near(align, r"text=Password:", -1))
     a1, a2 = frame(align, "acct-1")[0], frame(align, "acct-2")[0]
-    assert row1 + a1 == row2 + a2 and row1 != row2, "custom AlignmentID lines up nested views"
+    assert abs((row1 + a1) - (row2 + a2)) < 0.01 and row1 != row2, "custom AlignmentID lines up nested views"
     assert "(40 20; 20 x 20)" in grep(align, r"id=dot", after=1), \
         "position(x:y:) centres the view there"
-    assert re.search(r"^max width 149", log, re.M) and "id=widest text=widest 149" in align, \
+    assert re.search(r"^max width 148", log, re.M) and "id=widest text=widest 148" in align, \
         "PreferenceKey reduce + onPreferenceChange"
-    second = re.search(r"; ([0-9.]+) x 21\).*text=Second", align).group(1)
+    second = re.search(r"; ([0-9.]+) x 20\.3333\).*text=Second", align).group(1)
     under = grep(align, r"id=underline", after=1)
-    assert re.search(rf"\([1-9][0-9.]* 21; {re.escape(second)} x 3\)", under), \
+    assert re.search(rf"\([1-9][0-9.]* 20\.3333; {re.escape(second)} x 3\)", under), \
         "anchorPreference + overlayPreferenceValue"
     assert re.search(r"^geometry width 55", log, re.M) and re.search(r"^geometry width 161", log, re.M), \
         "onGeometryChange reports size changes"
@@ -113,5 +115,6 @@ def test_scroll(launch):
     assert "text=offset 180, content 402 x 710" in scroll, "viewAligned snaps to a row + scrollPosition"
     assert "text=offset 480, content 402 x 710" in after and "id=position text=position 8" in after, \
         "scrollPosition binding scrolls"
-    assert "(0 0; 402 x 60) text=offset 0, content 402 x 282" in both, "scrollDisabled"
+    # ten texts of 20.333 pt spaced by the body leading (2 pt)
+    assert "(0 0; 402 x 60) text=offset 0, content 402 x 221.333" in both, "scrollDisabled"
     assert "(30 0;" in line_near(scroll, r"id=m0", -1), "contentMargins"

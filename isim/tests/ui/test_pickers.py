@@ -135,5 +135,5 @@ def test_views(launch):
     assert "UIImageView" in icon and "text=Star" not in icon and "text=Title only" in title and \
         "UIImageView" not in title, "labelStyle(.iconOnly / .titleOnly)"
     assert "x 35) id=rounded" in both, "textFieldStyle(.roundedBorder)"
-    assert re.search(r"UIView \([0-9.]+ [0-9.]+; [0-9.]+ x 21\) id=redacted", both), "redacted(reason: .placeholder)"
+    assert re.search(r"UIView \([0-9.]+ [0-9.]+; [0-9.]+ x 20\.3333\) id=redacted", both), "redacted(reason: .placeholder)"
     assert "text=No Mail" in both, "ContentUnavailableView"

@@ -492,7 +492,10 @@ static void send_orient_to_shell(int o) {
 /* the Pango context the isim_text_* functions lay text out with (the shell, which has no app surface, makes it for
    the status bar it draws over its overlays) */
 static void text_context(cairo_t *c) {
-    if (!pctx) { pctx = pango_cairo_create_context(c); pango_cairo_context_set_resolution(pctx, 72); }
+    if (!pctx) {
+        pctx = pango_cairo_create_context(c); pango_cairo_context_set_resolution(pctx, 72);
+        pango_context_set_round_glyph_positions(pctx, FALSE);    /* glyphs at their fractional advances, as on iOS (and Core Text, host_cg.c) */
+    }
     cairo_font_options_t *fo = cairo_font_options_create();
     cairo_font_options_set_antialias(fo, CAIRO_ANTIALIAS_GRAY);
     cairo_font_options_set_hint_style(fo, CAIRO_HINT_STYLE_SLIGHT);
@@ -1104,11 +1107,13 @@ static void measure_context(void) {
     if (!pctx) text_context(mcr);                  /* a process without an app surface (a test binary) */
     pango_cairo_update_context(mcr, pctx);
 }
+/* text sizes are not rounded (like NSString's sizeWithAttributes:); UIKit rounds them up to the screen's pixels where
+   iOS does (UILabel, controls) */
 ISIM_GUEST_ABI void isim_text_measure_f(const char *utf8, const char *family, double size, double weight, int mono, double maxw, int lines, double *w, double *h) {
     measure_context();
     PangoLayout *l = layout_for_family(utf8, family, size, weight, mono, maxw, lines, 0);
     PangoRectangle log; pango_layout_get_extents(l, NULL, &log);
-    *w = ceil((double)log.width / PANGO_SCALE); *h = ceil((double)log.height / PANGO_SCALE);
+    *w = (double)log.width / PANGO_SCALE; *h = (double)log.height / PANGO_SCALE;
     g_object_unref(l);
 }
 ISIM_GUEST_ABI void isim_text_end_point_f(const char *utf8, const char *family, double size, double weight, int mono, double maxw, double *x, double *y) {
@@ -2245,7 +2250,7 @@ ISIM_GUEST_ABI void isim_text_measure_markup(const char *markup, double maxw, in
     measure_context();
     PangoLayout *l = layout_markup(markup, maxw, lines, align, spacing);
     PangoRectangle log; pango_layout_get_extents(l, NULL, &log);
-    *w = ceil((double)log.width / PANGO_SCALE); *h = ceil((double)log.height / PANGO_SCALE);
+    *w = (double)log.width / PANGO_SCALE; *h = (double)log.height / PANGO_SCALE;      /* not rounded (isim_text_measure_f) */
     g_object_unref(l);
 }
 /* how far the glyphs' ink reaches above the layout's top and below its bottom (tall scripts, stacked marks) */
