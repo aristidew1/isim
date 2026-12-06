@@ -56,7 +56,7 @@ public let kCLErrorUserInfoAlternateRegionKey = "alternateRegion"
 }
 @objc public enum CLAccuracyAuthorization: Int, Sendable { case fullAccuracy = 0, reducedAccuracy = 1 }
 @objc public enum CLActivityType: Int, Sendable { case other = 1, automotiveNavigation, fitness, otherNavigation, airborne }
-@objc public enum CLRegionState: Int, Sendable { case unknown = 0, inside, outside }
+@frozen @objc public enum CLRegionState: Int, Sendable { case unknown = 0, inside, outside }   // an imported NS_ENUM on Apple: frozen keeps switches without @unknown default building
 @objc public enum CLDeviceOrientation: Int32, Sendable { case unknown = 0, portrait, portraitUpsideDown, landscapeLeft, landscapeRight, faceUp, faceDown }
 
 public struct CLError: CustomNSError, LocalizedError, Hashable, Sendable {
