@@ -41,6 +41,8 @@ typedef NS_OPTIONS(NSUInteger, NSBinarySearchingOptions) {
 - (NSArray<ObjectType> *)sortedArrayUsingFunction:(NSInteger (NS_NOESCAPE *)(ObjectType, ObjectType, void * _Nullable))comparator context:(nullable void *)context;
 - (NSUInteger)indexOfObject:(ObjectType)obj inSortedRange:(NSRange)r options:(NSBinarySearchingOptions)opts usingComparator:(NSComparator NS_NOESCAPE)cmp;
 - (nullable ObjectType)firstObjectCommonWithArray:(NSArray<ObjectType> *)otherArray;
+- (NSString *)descriptionWithLocale:(nullable id)locale;
+- (NSString *)descriptionWithLocale:(nullable id)locale indent:(NSUInteger)level;
 @end
 @interface NSMutableArray<ObjectType> (NSExtendedMutableArray)
 - (void)removeObjectsAtIndexes:(NSIndexSet *)indexes;
@@ -64,6 +66,7 @@ typedef NS_OPTIONS(NSUInteger, NSBinarySearchingOptions) {
 - (NSArray<ObjectType> *)sortedArrayUsingDescriptors:(NSArray<NSSortDescriptor *> *)sortDescriptors;
 - (void)makeObjectsPerformSelector:(SEL)aSelector;
 - (void)enumerateObjectsWithOptions:(NSEnumerationOptions)opts usingBlock:(void (NS_NOESCAPE ^)(ObjectType obj, BOOL *stop))block;
+- (NSString *)descriptionWithLocale:(nullable id)locale;
 @end
 @interface NSMutableSet<ObjectType> (NSExtendedMutableSet)
 - (void)unionSet:(NSSet<ObjectType> *)otherSet;
@@ -124,6 +127,8 @@ typedef NS_OPTIONS(NSUInteger, NSBinarySearchingOptions) {
 - (NSIndexSet *)indexesOfObjectsPassingTest:(BOOL (NS_NOESCAPE ^)(ObjectType obj, NSUInteger idx, BOOL *stop))predicate;
 - (NSArray<ObjectType> *)sortedArrayUsingComparator:(NSComparator NS_NOESCAPE)cmptr;
 - (NSArray<ObjectType> *)sortedArrayUsingDescriptors:(NSArray<NSSortDescriptor *> *)sortDescriptors;
+@end
+@interface NSOrderedSet<ObjectType> (NSExtendedOrderedSet)
 - (NSString *)descriptionWithLocale:(nullable id)locale;
 - (NSString *)descriptionWithLocale:(nullable id)locale indent:(NSUInteger)level;
 @end
