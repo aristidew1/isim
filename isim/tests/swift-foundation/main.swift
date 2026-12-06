@@ -33,6 +33,18 @@ func numberNameChecks() {
     check(NSDecimalNumber(value: Int8(-12)).stringValue == "-12" && NSDecimalNumber(value: UInt16(65000)).stringValue == "65000", "NSDecimalNumber(value:) is exact for every integer type")
 }
 
+/// NSNumber -> Swift numbers by `as?` is exact, as on Apple (Swift's NSNumber bridging): nil when the value does not fit
+func numberBridgingChecks() {
+    let half: Any = NSNumber(value: 4.5)
+    check(half as? Int == nil && half as? Double == 4.5 && (NSNumber(value: 4.0) as Any) as? Int == 4, "as? Int is exact (4.5 is not an Int, 4.0 is)")
+    check((NSNumber(value: 300) as Any) as? Int8 == nil && (NSNumber(value: -1) as Any) as? UInt == nil && (NSNumber(value: 255) as Any) as? UInt8 == 255
+          && (NSNumber(value: UInt64.max) as Any) as? Int64 == nil && (NSNumber(value: UInt64.max) as Any) as? UInt64 == UInt64.max, "as? Int8 / UInt / UInt8 / Int64 / UInt64 are exact")
+    check((NSNumber(value: 2) as Any) as? Bool == nil && (NSNumber(value: 1) as Any) as? Bool == true && (true as NSNumber as Any) as? Int == 1, "as? Bool takes only 0 and 1")
+    check((NSNumber(value: Int64.max) as Any) as? Double == nil && (NSNumber(value: 1 << 52) as Any) as? Double == 4503599627370496, "as? Double is exact for integers")
+    let dict: NSDictionary = ["a": 1, "b": 2.5]
+    check(dict as? [String: Int] == nil && dict as? [String: Double] == ["a": 1, "b": 2.5], "dictionary casts are exact for each value")
+}
+
 /// Locale-aware String(format:locale:) (Apple's values, measured on iOS 18.6: orchard's ObjCMix probe format.locale),
 /// Scanner.scanDecimal(_:), and NSStringFromCGRect / CGPoint as NSCoder.string(for:)
 func formatScannerChecks() {
@@ -1130,6 +1142,7 @@ func lockingChecks() {
         literalAndNameChecks()
         numberNameChecks()
         formatScannerChecks()
+        numberBridgingChecks()
         physicalFormatterChecks(); coreFoundationChecks()
         xmlParserChecks()
         urlProtocolChecks()

@@ -36,23 +36,44 @@ extension String: CVarArg {
 }
 
 // MARK: numbers <-> NSNumber
+// As Apple's overlay: a conditional cast (`as?`) succeeds only when the number holds a value the type represents exactly
+// (`NSNumber(value: 4.5) as? Int` is nil, `as? Int8` of 300 too), a forced one traps otherwise, and unconditional bridging
+// gives 0. Int(exactly:) and the others judge it from the number's objCType (Extras.swift).
 extension Int: _ObjectiveCBridgeable {
   public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
-  public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int?) { result = x.intValue }
-  public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Int?) -> Bool { result = x.intValue; return true }
-  public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Int { s?.intValue ?? 0 }
+  public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int?) {
+    if !_conditionallyBridgeFromObjectiveC(x, result: &result) { fatalError("Unable to bridge \(type(of: x)) to \(self)") }
+  }
+  public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Int?) -> Bool { result = Int(exactly: x); return result != nil }
+  public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Int {
+    var r: Int?
+    if let s { _ = _conditionallyBridgeFromObjectiveC(s, result: &r) }
+    return r ?? 0
+  }
 }
 extension Double: _ObjectiveCBridgeable {
   public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
-  public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Double?) { result = x.doubleValue }
-  public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Double?) -> Bool { result = x.doubleValue; return true }
-  public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Double { s?.doubleValue ?? 0 }
+  public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Double?) {
+    if !_conditionallyBridgeFromObjectiveC(x, result: &result) { fatalError("Unable to bridge \(type(of: x)) to \(self)") }
+  }
+  public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Double?) -> Bool { result = Double(exactly: x); return result != nil }
+  public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Double {
+    var r: Double?
+    if let s { _ = _conditionallyBridgeFromObjectiveC(s, result: &r) }
+    return r ?? 0
+  }
 }
 extension Bool: _ObjectiveCBridgeable {
   public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
-  public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Bool?) { result = x.boolValue }
-  public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Bool?) -> Bool { result = x.boolValue; return true }
-  public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Bool { s?.boolValue ?? false }
+  public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Bool?) {
+    if !_conditionallyBridgeFromObjectiveC(x, result: &result) { fatalError("Unable to bridge \(type(of: x)) to \(self)") }
+  }
+  public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Bool?) -> Bool { result = Bool(exactly: x); return result != nil }
+  public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Bool {
+    var r: Bool?
+    if let s { _ = _conditionallyBridgeFromObjectiveC(s, result: &r) }
+    return r ?? false
+  }
 }
 
 // MARK: Array <-> NSArray, Dictionary <-> NSDictionary
@@ -114,8 +135,18 @@ extension Dictionary: _ObjectiveCBridgeable {
     }
     result = out
   }
+  /// nil unless every key and value bridges (`as? [String: Int]` of a dictionary holding 2.5 fails, as on Apple)
   public static func _conditionallyBridgeFromObjectiveC(_ x: NSDictionary, result: inout Dictionary?) -> Bool {
-    _forceBridgeFromObjectiveC(x, result: &result); return true
+    var out: [Key: Value] = [:]
+    let keys = x.allKeys
+    for i in 0..<keys.count {
+      let k = keys[i] as AnyObject
+      guard let key = Swift._conditionallyBridgeFromObjectiveC(k, Key.self), let v = x.object(forKey: k),
+            let value = _conditionallyBridgeElement(v as AnyObject, Value.self) else { result = nil; return false }
+      out[key] = value
+    }
+    result = out
+    return true
   }
   public static func _unconditionallyBridgeFromObjectiveC(_ s: NSDictionary?) -> Dictionary {
     var r: Dictionary?; if let s { _forceBridgeFromObjectiveC(s, result: &r) }; return r ?? [:]

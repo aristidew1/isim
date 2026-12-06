@@ -129,58 +129,114 @@ extension NSDictionary: ExpressibleByDictionaryLiteral {
 }
 extension Int64: _ObjectiveCBridgeable {
     public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
-    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int64?) { result = x.int64Value }
-    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Int64?) -> Bool { result = x.int64Value; return true }
-    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Int64 { s?.int64Value ?? 0 }
+    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int64?) {
+    if !_conditionallyBridgeFromObjectiveC(x, result: &result) { fatalError("Unable to bridge \(type(of: x)) to \(self)") }
+  }
+    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Int64?) -> Bool { result = Int64(exactly: x); return result != nil }
+    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Int64 {
+    var r: Int64?
+    if let s { _ = _conditionallyBridgeFromObjectiveC(s, result: &r) }
+    return r ?? 0
+  }
 }
 extension UInt64: _ObjectiveCBridgeable {
     public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
-    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt64?) { result = x.uint64Value }
-    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt64?) -> Bool { result = x.uint64Value; return true }
-    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> UInt64 { s?.uint64Value ?? 0 }
+    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt64?) {
+    if !_conditionallyBridgeFromObjectiveC(x, result: &result) { fatalError("Unable to bridge \(type(of: x)) to \(self)") }
+  }
+    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt64?) -> Bool { result = UInt64(exactly: x); return result != nil }
+    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> UInt64 {
+    var r: UInt64?
+    if let s { _ = _conditionallyBridgeFromObjectiveC(s, result: &r) }
+    return r ?? 0
+  }
 }
 extension Int32: _ObjectiveCBridgeable {
     public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
-    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int32?) { result = x.int32Value }
-    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Int32?) -> Bool { result = x.int32Value; return true }
-    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Int32 { s?.int32Value ?? 0 }
+    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int32?) {
+    if !_conditionallyBridgeFromObjectiveC(x, result: &result) { fatalError("Unable to bridge \(type(of: x)) to \(self)") }
+  }
+    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Int32?) -> Bool { result = Int32(exactly: x); return result != nil }
+    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Int32 {
+    var r: Int32?
+    if let s { _ = _conditionallyBridgeFromObjectiveC(s, result: &r) }
+    return r ?? 0
+  }
 }
 extension UInt: _ObjectiveCBridgeable {
     public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
-    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt?) { result = x.uintValue }
-    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt?) -> Bool { result = x.uintValue; return true }
-    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> UInt { s?.uintValue ?? 0 }
+    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt?) {
+    if !_conditionallyBridgeFromObjectiveC(x, result: &result) { fatalError("Unable to bridge \(type(of: x)) to \(self)") }
+  }
+    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt?) -> Bool { result = UInt(exactly: x); return result != nil }
+    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> UInt {
+    var r: UInt?
+    if let s { _ = _conditionallyBridgeFromObjectiveC(s, result: &r) }
+    return r ?? 0
+  }
 }
 extension Int8: _ObjectiveCBridgeable {
     public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
-    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int8?) { result = x.int8Value }
-    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Int8?) -> Bool { result = x.int8Value; return true }
-    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Int8 { s?.int8Value ?? 0 }
+    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int8?) {
+    if !_conditionallyBridgeFromObjectiveC(x, result: &result) { fatalError("Unable to bridge \(type(of: x)) to \(self)") }
+  }
+    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Int8?) -> Bool { result = Int8(exactly: x); return result != nil }
+    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Int8 {
+    var r: Int8?
+    if let s { _ = _conditionallyBridgeFromObjectiveC(s, result: &r) }
+    return r ?? 0
+  }
 }
 extension UInt8: _ObjectiveCBridgeable {
     public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
-    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt8?) { result = x.uint8Value }
-    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt8?) -> Bool { result = x.uint8Value; return true }
-    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> UInt8 { s?.uint8Value ?? 0 }
+    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt8?) {
+    if !_conditionallyBridgeFromObjectiveC(x, result: &result) { fatalError("Unable to bridge \(type(of: x)) to \(self)") }
+  }
+    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt8?) -> Bool { result = UInt8(exactly: x); return result != nil }
+    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> UInt8 {
+    var r: UInt8?
+    if let s { _ = _conditionallyBridgeFromObjectiveC(s, result: &r) }
+    return r ?? 0
+  }
 }
 extension Int16: _ObjectiveCBridgeable {
     public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
-    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int16?) { result = x.int16Value }
-    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Int16?) -> Bool { result = x.int16Value; return true }
-    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Int16 { s?.int16Value ?? 0 }
+    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Int16?) {
+    if !_conditionallyBridgeFromObjectiveC(x, result: &result) { fatalError("Unable to bridge \(type(of: x)) to \(self)") }
+  }
+    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout Int16?) -> Bool { result = Int16(exactly: x); return result != nil }
+    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> Int16 {
+    var r: Int16?
+    if let s { _ = _conditionallyBridgeFromObjectiveC(s, result: &r) }
+    return r ?? 0
+  }
 }
 extension UInt16: _ObjectiveCBridgeable {
     public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
-    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt16?) { result = x.uint16Value }
-    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt16?) -> Bool { result = x.uint16Value; return true }
-    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> UInt16 { s?.uint16Value ?? 0 }
+    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt16?) {
+    if !_conditionallyBridgeFromObjectiveC(x, result: &result) { fatalError("Unable to bridge \(type(of: x)) to \(self)") }
+  }
+    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt16?) -> Bool { result = UInt16(exactly: x); return result != nil }
+    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> UInt16 {
+    var r: UInt16?
+    if let s { _ = _conditionallyBridgeFromObjectiveC(s, result: &r) }
+    return r ?? 0
+  }
 }
 extension UInt32: _ObjectiveCBridgeable {
     public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
-    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt32?) { result = x.uint32Value }
-    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt32?) -> Bool { result = x.uint32Value; return true }
-    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> UInt32 { s?.uint32Value ?? 0 }
+    public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt32?) {
+    if !_conditionallyBridgeFromObjectiveC(x, result: &result) { fatalError("Unable to bridge \(type(of: x)) to \(self)") }
+  }
+    public static func _conditionallyBridgeFromObjectiveC(_ x: NSNumber, result: inout UInt32?) -> Bool { result = UInt32(exactly: x); return result != nil }
+    public static func _unconditionallyBridgeFromObjectiveC(_ s: NSNumber?) -> UInt32 {
+    var r: UInt32?
+    if let s { _ = _conditionallyBridgeFromObjectiveC(s, result: &r) }
+    return r ?? 0
+  }
 }
+// Float keeps the lossy bridging (a double Float cannot hold exactly still bridges, rounded): whether Apple's
+// conditional cast accepts it is not verified, unlike the integer and Double rules above.
 extension Float: _ObjectiveCBridgeable {
     public func _bridgeToObjectiveC() -> NSNumber { NSNumber(value: self) }
     public static func _forceBridgeFromObjectiveC(_ x: NSNumber, result: inout Float?) { result = x.floatValue }
