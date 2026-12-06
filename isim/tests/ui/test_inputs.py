@@ -22,7 +22,10 @@ def test_inputs(launch, device_data):
     app.wait_log(r"blocked #")                                           # shouldChangeTextIn can veto
     tree = app.view_dump()
     assert re.search(r"UITextView \(0 0; 370 x 5[0-9]\) id=bio", tree), "non-scrolling text view sizes to its text"
-    app.tap(120, 300)
+    # the middle of the notes view's 4th line: its top, the text container's 8-pt inset, then 3.5 lines of the 17-pt
+    # system font (20.287 pt each on iOS: ascender - descender, measured on iOS 18.6; no leading in a text view)
+    notes = app.wait_for(id="notes")
+    app.tap(120, notes.y + 8 + 3.5 * 20.287109375)
     app.sleep(0.3)                                                       # the caret moves to the notes view
     app.type("X")
     app.wait_log(r"notes line: Line 4 of theX notes")                    # a tap places the caret

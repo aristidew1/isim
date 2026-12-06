@@ -54,6 +54,7 @@ func formatScannerChecks() {
     var dec = Decimal()
     check(Scanner(string: "12.345000 x").scanDecimal(&dec) && dec == Decimal(string: "12.345"), "Scanner.scanDecimal(_:)")
     check(NSCoder.string(for: CGRect(x: 0, y: 0, width: 1, height: 2)) == "{{0, 0}, {1, 2}}" && NSCoder.string(for: CGPoint(x: 3, y: 4)) == "{3, 4}", "NSCoder.string(for:) (NSStringFromCGRect / CGPoint)")
+}
 
 /// NSError's NSCocoaErrorDomain messages, file errors and URLError as on iOS 18.6 (orchard's ProbeKit reference)
 func errorTextChecks() {
