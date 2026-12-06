@@ -254,6 +254,17 @@ extension Locale {
         if isim_icu_week_data(ident, &fw, &md) == 0, (1...7).contains(Int(fw)) { return Locale.Weekday.all[Int(fw) - 1] }
         return Locale.Weekday.all[Calendar._defaultFirstWeekday(region: region?.identifier) - 1]
     }
+    /// the region's minimum days in the first week of a year (CLDR weekData, from the host's ICU): 4 in most of
+    /// Europe, 1 elsewhere; without ICU, CLDR's list of the regions with 4
+    var _minimumDaysInFirstWeek: Int {
+        var fw: Int32 = 0, md: Int32 = 0
+        let ident = region.map { (languageCode ?? "und") + "_" + $0.identifier } ?? identifier
+        if isim_icu_week_data(ident, &fw, &md) == 0, (1...7).contains(Int(md)) { return Int(md) }
+        let four: Set<String> = ["AD", "AN", "AT", "AX", "BE", "BG", "CH", "CZ", "DE", "DK", "EE", "ES", "FI", "FJ", "FO", "FR", "GB", "GF", "GG",
+                                 "GI", "GP", "GR", "HU", "IE", "IM", "IS", "IT", "JE", "LI", "LT", "LU", "MC", "MQ", "NL", "NO", "PL", "PT", "RE",
+                                 "RU", "SE", "SJ", "SK", "SM", "VA"]
+        return four.contains(region?.identifier ?? "") ? 4 : 1
+    }
     public var collation: Locale.Collation { _id.keywords["collation"].map { Locale.Collation($0) } ?? .standard }
     /// the "numbers" keyword, else the digits the locale formats numbers with
     public var numberingSystem: Locale.NumberingSystem {

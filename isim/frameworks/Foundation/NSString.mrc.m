@@ -232,7 +232,11 @@ static int arg_type(const fspec_t *s) {
     default: return FA_NONE;
     }
 }
-NSString *isim_format(NSString *fmt, va_list ap) {
+NSString *isim_format(NSString *fmt, va_list ap) { return isim_format_locale(fmt, ap, nil); }
+/* With an NSLocale (initWithFormat:locale:, localizedStringWithFormat:), %d %i %u and %f %e %g are localized as
+ * CFStringCreateWithFormatAndArguments localizes them (isim_localized_format_number, Formatters.m). */
+NSString *isim_format_locale(NSString *fmt, va_list ap, id locale) {
+    if (locale && ![locale isKindOfClass:[NSLocale class]]) locale = nil;   /* a format-options dictionary: not localized */
     NSUInteger fn; const char *f = [fmt _isim_bytes:&fn];
     enum { MAXA = 64 };
     int types[MAXA] = {0}; int nargs = 0, seq = 0;
@@ -281,7 +285,7 @@ NSString *isim_format(NSString *fmt, va_list ap) {
             default: return (double)vp[p].ll;
             }
         }, &expanded);
-        if (expanded) return isim_format(plain, ap);
+        if (expanded) return isim_format_locale(plain, ap, locale);
     }
     /* pass 2: format */
     buf_t out = {0}; buf_add(&out, "", 0);
@@ -302,6 +306,12 @@ NSString *isim_format(NSString *fmt, va_list ap) {
         if (prec >= 0) n += snprintf(spec + n, 16, ".%d", prec);
         farg_t v = vals[sp.pos];
         char tmp[512]; int w = 0;
+        if (locale && strchr("diufFeEgG", sp.conv)) {
+            BOOL integer = sp.conv == 'd' || sp.conv == 'i' || sp.conv == 'u';
+            long long lv = sp.conv == 'u' ? (long long)v.ull : sp.lng == -1 ? (long long)(short)v.ll : v.ll;
+            NSString *ls = isim_localized_format_number(locale, sp.conv, sp.flags, sp.flagsN, width, prec, integer, lv, sp.lng == 3 ? (double)v.ld : v.d);
+            if (ls) { NSUInteger ln; const char *lb = [ls _isim_bytes:&ln]; buf_add(&out, lb, ln); continue; }
+        }
         switch (sp.conv) {
         case '@': {
             id o = (id)v.p;

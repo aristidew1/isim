@@ -9,6 +9,10 @@
 NSString *isim_string_take(char *bytes, NSUInteger len) NS_RETURNS_RETAINED;   /* takes malloc'd buffer */
 NSString *isim_string_copy(const char *bytes, NSUInteger len) NS_RETURNS_RETAINED;
 NSString *isim_format(NSString *fmt, va_list ap) NS_RETURNS_RETAINED;
+/* with an NSLocale, numbers are localized as CFString formats them (nil locale: isim_format) */
+NSString *isim_format_locale(NSString *fmt, va_list ap, id locale) NS_RETURNS_RETAINED;
+/* one localized %d/%i/%u/%f/%e/%g conversion (Formatters.m); nil when it cannot be localized */
+NSString *isim_localized_format_number(NSLocale *locale, char conv, const char *flags, int nflags, int width, int prec, BOOL integer, long long iv, double dv);
 NSUInteger isim_utf16_length(const char *s, NSUInteger n);
 /* 8-bit encodings (ASCII, ISO Latin 1, Windows-1252, Mac Roman): a byte's Unicode scalar, a scalar's byte; -1 if none */
 int32_t isim_8bit_decode(NSStringEncoding enc, unsigned char b);

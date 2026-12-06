@@ -86,6 +86,17 @@ static struct {
     int32_t (*numToPattern)(const UNumFmt *, int8_t, UChar *, int32_t, UErr *);
     int32_t (*numGetSymbol)(const UNumFmt *, int, UChar *, int32_t, UErr *);
     void (*numSetTextAttr)(UNumFmt *, int, const UChar *, int32_t, UErr *);
+    /* NSNumberFormatter configured like CFNumberFormatter */
+    void (*numApplyPattern)(UNumFmt *, int8_t, const UChar *, int32_t, void *, UErr *);
+    void (*numSetAttr)(UNumFmt *, int, int32_t);
+    void (*numSetDoubleAttr)(UNumFmt *, int, double);
+    void (*numSetSymbol)(UNumFmt *, int, const UChar *, int32_t, UErr *);
+    int32_t (*numFormatDecimal)(const UNumFmt *, const char *, int32_t, UChar *, int32_t, void *, UErr *);
+    /* resource bundles (unit display names) */
+    void *(*resOpen)(const char *, const char *, UErr *);
+    void (*resClose)(void *);
+    void *(*resByKeyFallback)(const void *, const char *, void *, UErr *);
+    const UChar *(*resGetString)(const void *, int32_t *, UErr *);
     URelFmt *(*relOpen)(const char *, void *, int, int, UErr *);
     void (*relClose)(URelFmt *);
     int32_t (*relFormat)(const URelFmt *, double, int, UChar *, int32_t, UErr *);
@@ -180,6 +191,10 @@ static void load(void) {
     I(numfCloseResult, "unumf_closeResult"); I(numfFormatDouble, "unumf_formatDouble"); I(numfResultToString, "unumf_resultToString");
     I(numOpen, "unum_open"); I(numClose, "unum_close"); I(numFormatDouble, "unum_formatDouble"); I(numParseDouble, "unum_parseDouble");
     I(numToPattern, "unum_toPattern"); I(numGetSymbol, "unum_getSymbol"); I(numSetTextAttr, "unum_setTextAttribute");
+    I(numApplyPattern, "unum_applyPattern"); I(numSetAttr, "unum_setAttribute"); I(numSetDoubleAttr, "unum_setDoubleAttribute");
+    I(numSetSymbol, "unum_setSymbol"); I(numFormatDecimal, "unum_formatDecimal");
+    C(resOpen, "ures_open"); C(resClose, "ures_close"); C(resByKeyFallback, "ures_getByKeyWithFallback");
+    C(resGetString, "ures_getString");
     I(relOpen, "ureldatefmt_open"); I(relClose, "ureldatefmt_close"); I(relFormat, "ureldatefmt_format");
     I(relFormatNumeric, "ureldatefmt_formatNumeric");
     I(itvOpen, "udtitvfmt_open"); I(itvClose, "udtitvfmt_close"); I(itvFormat, "udtitvfmt_format");
@@ -235,7 +250,7 @@ static int from_u(const UChar *u, int32_t n, char *out, int cap) {
 #define UBUF 1024
 
 /* ---- small caches of opened ICU objects (keyed by their creation arguments) ---- */
-typedef struct { char key[320]; void *obj; void (*close)(void *); unsigned long used; } entry;
+typedef struct { char key[1024]; void *obj; void (*close)(void *); unsigned long used; } entry;
 static entry cache[48];
 static unsigned long tick;
 static void *cache_get(const char *key) {
@@ -696,6 +711,103 @@ ISIM_GUEST_ABI int isim_icu_number_symbol(const char *locale, int symbol, char *
         int32_t n = U.numGetSymbol(f, symbol, buf, 64, &e);
         if (!FAIL(e)) r = from_u(buf, n, out, cap);
     }
+    pthread_mutex_unlock(&lock);
+    return r;
+}
+
+/* ---- NSNumberFormatter: a UNumberFormat set up as CFNumberFormatter sets up its own ----
+ * style: UNumberFormatStyle (1 decimal ... 12 accounting), or 0 for NSNumberFormatterNoStyle (the pattern "#" with 42
+ * maximum integer digits and no fraction digits, as CFNumberFormatterCreate does). `config` lists the formatter's
+ * explicit settings, separated by '\x1f' and applied in order: "p<pattern>" unum_applyPattern, "a<N>=<int>"
+ * unum_setAttribute, "d<N>=<double>" unum_setDoubleAttribute, "s<N>=<text>" unum_setSymbol, "t<N>=<text>"
+ * unum_setTextAttribute (UTF-8 text). Formats the decimal string `decimal` when not NULL (unum_formatDecimal, exact),
+ * else `v` (unum_formatDouble). */
+static UNumFmt *num_fmt_configured(const char *locale, int style, const char *config) {
+    UErr e = 0;
+    UNumFmt *f = U.numOpen(style ? style : 1, NULL, 0, locale, NULL, &e);
+    if (FAIL(e) || !f) return NULL;
+    if (!style) {
+        UChar pound = '#';
+        U.numApplyPattern(f, 0, &pound, 1, NULL, &e);
+        U.numSetAttr(f, 3 /* UNUM_MAX_INTEGER_DIGITS */, 42);
+        U.numSetAttr(f, 6 /* UNUM_MAX_FRACTION_DIGITS */, 0);
+    }
+    for (const char *p = config; p && *p;) {
+        const char *end = strchr(p, '\x1f');
+        size_t len = end ? (size_t)(end - p) : strlen(p);
+        char *item = strndup(p, len);
+        char kind = item[0];
+        if (kind == 'p') {
+            ustr u; e = 0;
+            to_u(&u, item + 1);
+            U.numApplyPattern(f, 0, u.p, u.n, NULL, &e);
+            u_free(&u);
+        } else if (kind) {
+            char *eq = NULL;
+            long id = strtol(item + 1, &eq, 10);
+            if (eq && *eq == '=') {
+                const char *val = eq + 1;
+                if (kind == 'a') U.numSetAttr(f, (int)id, (int32_t)strtol(val, NULL, 10));
+                else if (kind == 'd') U.numSetDoubleAttr(f, (int)id, strtod(val, NULL));
+                else if (kind == 's' || kind == 't') {
+                    ustr u; e = 0;
+                    to_u(&u, val);
+                    if (kind == 's') U.numSetSymbol(f, (int)id, u.p, u.n, &e); else U.numSetTextAttr(f, (int)id, u.p, u.n, &e);
+                    u_free(&u);
+                }
+            }
+        }
+        free(item);
+        p = end ? end + 1 : NULL;
+    }
+    return f;
+}
+ISIM_GUEST_ABI int isim_icu_number_format_config(const char *locale, int style, const char *config, double v, const char *decimal, char *out, int cap) {
+    if (!ready() || !U.numApplyPattern || !U.numSetAttr || !U.numSetDoubleAttr || !U.numSetSymbol || !U.numFormatDecimal) return -1;
+    char key[1024];
+    int kn = snprintf(key, sizeof key, "numc|%s|%d|%s", locale ? locale : "", style, config ? config : "");
+    int cached = kn > 0 && kn < (int)sizeof key;
+    pthread_mutex_lock(&lock);
+    UNumFmt *f = cached ? cache_get(key) : NULL;
+    if (!f) {
+        f = num_fmt_configured(locale, style, config);
+        if (f && cached) cache_put(key, f, (void (*)(void *))U.numClose);
+    }
+    int r = -1;
+    if (f) {
+        UChar buf[UBUF];
+        UErr e = 0;
+        int32_t n = decimal ? U.numFormatDecimal(f, decimal, -1, buf, UBUF, NULL, &e) : U.numFormatDouble(f, v, buf, UBUF, NULL, &e);
+        if (!FAIL(e)) r = from_u(buf, n, out, cap);
+        if (!cached) U.numClose(f);
+    }
+    pthread_mutex_unlock(&lock);
+    return r;
+}
+
+/* a string of ICU's locale data, by its path of keys with locale and key fallback ("unitsShort/speed/kilometer-per-
+ * hour/dnam"): package NULL for the main tree, or a tree name ("unit", "zone", "curr", "lang", "region"). */
+ISIM_GUEST_ABI int isim_icu_resource(const char *tree, const char *locale, const char *path, char *out, int cap) {
+    if (!ready() || !U.resOpen || !U.resClose || !U.resByKeyFallback || !U.resGetString || !path) return -1;
+    char pkg[64] = "";
+    if (tree && *tree) {
+        const uint16_t one = 1;
+        snprintf(pkg, sizeof pkg, "icudt%d%c-%s", icu_version, *(const char *)&one ? 'l' : 'b', tree);
+    }
+    UErr e = 0;
+    pthread_mutex_lock(&lock);
+    void *b = U.resOpen(pkg[0] ? pkg : NULL, locale ? locale : "", &e);
+    char keys[512];
+    snprintf(keys, sizeof keys, "%s", path);
+    char *save = NULL;
+    for (char *k = strtok_r(keys, "/", &save); k && b && !FAIL(e); k = strtok_r(NULL, "/", &save)) b = U.resByKeyFallback(b, k, b, &e);
+    int r = -1;
+    if (b && !FAIL(e)) {
+        int32_t n = 0;
+        const UChar *s = U.resGetString(b, &n, &e);
+        if (s && !FAIL(e)) r = from_u(s, n, out, cap);
+    }
+    if (b) U.resClose(b);
     pthread_mutex_unlock(&lock);
     return r;
 }

@@ -543,8 +543,12 @@ extension TimeZone {
     public enum NameStyle: Int, Sendable {
         case standard = 0, shortStandard, daylightSaving, shortDaylightSaving, generic, shortGeneric
     }
-    /// the time zone's name in a style and locale (DateFormatter's z / zzzz / v / vvvv names)
+    /// the time zone's name in a style and locale: NSTimeZone's (ICU's display names, as Foundation's TimeZone; a nil
+    /// locale is ICU's root locale); without ICU, DateFormatter's z / zzzz / v / vvvv names
     public func localizedName(for style: NameStyle, locale: Locale?) -> String? {
+        if Calendar._icuAvailable, let s = NSTimeZone.NameStyle(rawValue: style.rawValue) {
+            return _ns.localizedName(s, locale: locale)
+        }
         let f = DateFormatter()
         f.locale = locale ?? .current
         f.timeZone = self

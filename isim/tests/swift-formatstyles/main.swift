@@ -1,5 +1,6 @@
 // Foundation's newer format styles on isim (issue #352): URL.FormatStyle / URL.ParseStrategy, URL.Template (RFC 6570),
-// Date.HTTPFormatStyle (RFC 9110) and Calendar.RecurrenceRule.
+// Date.HTTPFormatStyle (RFC 9110) and Calendar.RecurrenceRule; locale-dependent formatting on the host's ICU (dates, numbers,
+// byte counts, Calendar weeks, String(format:locale:), time zone names).
 import Foundation
 
 var failures = 0, checks = 0
@@ -89,6 +90,33 @@ func check(_ ok: @autoclosure () -> Bool, _ what: String) {
         check(Array(hourly.recurrences(of: date(2026, 1, 1, 0)).prefix(3)).map { cal.component(.hour, from: $0) } == [8, 17, 8], "daily at 8:30 and 17:30")
         let decoded = try? JSONDecoder().decode(Calendar.RecurrenceRule.self, from: JSONEncoder().encode(thanksgiving))
         check(decoded == thanksgiving && thanksgiving.months == [11] && Calendar.RecurrenceRule.End.never.occurrences == nil, "RecurrenceRule is Codable and Hashable")
+
+        // locale-dependent formatting on the host's ICU, as Foundation (Apple's values: iOS 18.6 Simulator, orchard's
+        // ProbeKit reference run)
+        let leap = Date(timeIntervalSince1970: 1_709_214_330)      // 2024-02-29T13:45:30Z
+        let fr = Locale(identifier: "fr_FR"), us = Locale(identifier: "en_US")
+        let complete = leap.formatted(Date.FormatStyle(date: .complete, time: .complete, locale: fr, calendar: Calendar(identifier: .gregorian),
+                                                       timeZone: TimeZone(identifier: "Europe/Paris")!))
+        check(complete == "jeudi 29 février 2024 à 14:45:30 UTC+1", "Date.FormatStyle complete, fr_FR: CLDR's zone name (\(complete))")
+        let arabic = 42.formatted(.number.locale(Locale(identifier: "ar_EG")))
+        check(arabic == "٤٢", "numbers in ar_EG use Arabic-Indic digits (\(arabic))")
+        let bytes = Int64(999).formatted(.byteCount(style: .file))
+        check(bytes == "1 kB", "ByteCountFormatStyle: 999 bytes round up to 1 kB, unlike ByteCountFormatter (\(bytes))")
+        check(Int64(1_000_000_000).formatted(.byteCount(style: .decimal)) == "1 GB", "ByteCountFormatStyle: 1 GB")
+        var frCal = Calendar(identifier: .gregorian); frCal.locale = fr
+        var usCal = Calendar(identifier: .gregorian); usCal.locale = us
+        let weeks = [frCal.firstWeekday, frCal.minimumDaysInFirstWeek, usCal.firstWeekday, usCal.minimumDaysInFirstWeek]
+        check(weeks == [2, 4, 1, 1], "Calendar's week follows its locale (\(weeks))")
+        frCal.firstWeekday = 3          // swift-foundation: a value set stays; ISO 8601 is Monday and 4 days
+        check(frCal.firstWeekday == 3 && Calendar(identifier: .iso8601).minimumDaysInFirstWeek == 4, "a first weekday set stays; ISO 8601 has 4 days")
+        let formatted = String(format: "%.2f %d", locale: fr, 1234.5, 1_234_567)
+        check(formatted == "1\u{202F}234,50 1\u{202F}234\u{202F}567", "String(format:locale:) localizes numbers (\(formatted))")
+        check(String(format: "%.2f %d", locale: nil, 1234.5, 1_234_567) == "1234.50 1234567", "String(format:locale: nil) does not")
+        let la = TimeZone(identifier: "America/Los_Angeles")!
+        let names = [la.localizedName(for: .standard, locale: us), la.localizedName(for: .shortGeneric, locale: us),
+                     TimeZone(identifier: "Europe/Paris")!.localizedName(for: .generic, locale: fr)]
+        check(names == ["Pacific Standard Time", "PT", "heure d’Europe centrale"], "TimeZone.localizedName: CLDR's names (\(names))")
+        check(TimeZone(identifier: "GMT+2")?.identifier == "GMT+0200", "TimeZone(identifier: \"GMT+2\") is the fixed zone GMT+0200")
 
         print("format styles test: \(checks - failures)/\(checks) passed")
         exit(failures == 0 ? 0 : 1)

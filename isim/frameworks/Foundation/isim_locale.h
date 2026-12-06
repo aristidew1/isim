@@ -63,6 +63,8 @@ NSDate *isim_icu_date_parse_string(NSString *locale, NSString *tz, NSString *pat
 NSString *isim_icu_skeleton_pattern(NSString *locale, NSString *skeleton);
 NSString *isim_icu_style_pattern(NSString *locale, NSInteger dateStyle, NSInteger timeStyle);   /* NSDateFormatterStyle values */
 NSArray<NSString *> *isim_icu_symbols(NSString *locale, int type);                              /* UDateFormatSymbolType */
+NSString *isim_icu_number_config_string(NSString *locale, int style, NSString *config, double v, NSString *decimal);
+NSString *isim_icu_resource_string(NSString *tree, NSString *locale, NSString *path);
 NSString *isim_icu_number(NSString *locale, NSString *skeleton, double v);
 NSString *isim_icu_number_style(NSString *locale, int style, NSString *currency, double v);     /* UNumberFormatStyle */
 NSString *isim_icu_relative_string(NSString *locale, double offset, int unit, int width, BOOL numeric);

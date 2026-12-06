@@ -2397,6 +2397,8 @@ ISIM_GUEST_ABI int isim_icu_number_format(const char *, int, const char *, doubl
 ISIM_GUEST_ABI int isim_icu_number_parse(const char *, int, const char *, const char *, double *);
 ISIM_GUEST_ABI int isim_icu_number_pattern(const char *, int, char *, int);
 ISIM_GUEST_ABI int isim_icu_number_symbol(const char *, int, char *, int);
+ISIM_GUEST_ABI int isim_icu_number_format_config(const char *, int, const char *, double, const char *, char *, int);
+ISIM_GUEST_ABI int isim_icu_resource(const char *, const char *, const char *, char *, int);
 ISIM_GUEST_ABI int isim_icu_currency(const char *, const char *, int, const char *, char *, int);
 ISIM_GUEST_ABI int isim_icu_relative(const char *, double, int, int, int, char *, int);
 ISIM_GUEST_ABI int isim_icu_interval(const char *, const char *, const char *, double, double, char *, int);
@@ -2644,7 +2646,7 @@ static const struct shim isim_table[] = {
     H(isim_icu_version), H(isim_icu_collate), H(isim_icu_date_format), H(isim_icu_date_parse), H(isim_icu_date_pattern),
     H(isim_icu_date_symbols), H(isim_icu_cal_fields), H(isim_icu_cal_date), H(isim_icu_cal_add), H(isim_icu_cal_limit),
     H(isim_icu_week_data), H(isim_icu_tz_name), H(isim_icu_number_skeleton), H(isim_icu_number_format), H(isim_icu_number_parse),
-    H(isim_icu_number_pattern), H(isim_icu_number_symbol), H(isim_icu_currency), H(isim_icu_relative), H(isim_icu_interval),
+    H(isim_icu_number_pattern), H(isim_icu_number_symbol), H(isim_icu_number_format_config), H(isim_icu_resource), H(isim_icu_currency), H(isim_icu_relative), H(isim_icu_interval),
     H(isim_icu_list), H(isim_icu_plural), H(isim_icu_display_name), H(isim_icu_case), H(isim_icu_transliterate), H(isim_icu_weekend), H(isim_icu_codes),
 };
 const struct host_lib host_isim = { "/usr/lib/libisim_host.dylib", isim_table, sizeof isim_table / sizeof *isim_table, NULL };

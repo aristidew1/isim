@@ -519,6 +519,12 @@ int isim_icu_number_format(const char *_Nullable locale, int style, const char *
 int isim_icu_number_parse(const char *_Nullable locale, int style, const char *_Nullable currency, const char *text, double *v);
 int isim_icu_number_pattern(const char *_Nullable locale, int style, char *out, int cap);
 int isim_icu_number_symbol(const char *_Nullable locale, int symbol, char *out, int cap);
+/* a number formatted like NSNumberFormatter (CFNumberFormatter on ICU): style (UNumberFormatStyle; 0 the pattern "#"),
+   config entries separated by 0x1F ("p<pattern>", "a<attr>=<int>", "d<attr>=<double>", "s<symbol>=<text>",
+   "t<text attr>=<text>"), the decimal string `decimal` (exact) or else v */
+int isim_icu_number_format_config(const char *_Nullable locale, int style, const char *_Nullable config, double v, const char *_Nullable decimal, char *out, int cap);
+/* a string of ICU locale data by its key path, in a data tree ("unit", "zone"; NULL the main tree), with fallback */
+int isim_icu_resource(const char *_Nullable tree, const char *_Nullable locale, const char *path, char *out, int cap);
 int isim_icu_currency(const char *_Nullable locale, const char *_Nullable code, int kind, const char *_Nullable count, char *out, int cap);
 int isim_icu_relative(const char *_Nullable locale, double offset, int unit, int width, int numeric, char *out, int cap);
 int isim_icu_interval(const char *_Nullable locale, const char *_Nullable tz, const char *skeleton, double from, double to, char *out, int cap);

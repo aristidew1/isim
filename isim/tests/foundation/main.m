@@ -1389,6 +1389,76 @@ static void formatter864_checks(void) {
     CHECK_STR(df.standaloneQuarterSymbols[0], @"1st quarter");
     CHECK(df.formatterBehavior == NSDateFormatterBehavior10_4 && df.gregorianStartDate == nil);
 }
+/* Formatters on the host's ICU as Apple's are: number formatters for every locale (numbering systems, rule-based
+ * spell-out and ordinals, negative subpatterns), date styles with CLDR's zone names, time zone abbreviations and
+ * names, localized string formats, unit names. The values are Apple's (iOS 18.6 Simulator, orchard's ProbeKit
+ * reference run) unless a comment says otherwise; they hold for ICU 74 (iOS 18's) and the host's ICU 78. */
+static void icu_formatting_checks(void) {
+    NSLocale *us = [NSLocale localeWithLocaleIdentifier:@"en_US"], *fr = [NSLocale localeWithLocaleIdentifier:@"fr_FR"];
+    NSLocale *de = [NSLocale localeWithLocaleIdentifier:@"de_DE"], *ar = [NSLocale localeWithLocaleIdentifier:@"ar_EG"];
+    NSLocale *ja = [NSLocale localeWithLocaleIdentifier:@"ja_JP"], *hi = [NSLocale localeWithLocaleIdentifier:@"hi_IN"];
+    NSNumberFormatter *nf = [NSNumberFormatter new];
+    nf.locale = ar; nf.numberStyle = NSNumberFormatterDecimalStyle;
+    CHECK_STR([nf stringFromNumber:@1234567.891], @"١٬٢٣٤٬٥٦٧٫٨٩١");         /* Arabic-Indic digits (CLDR's arab numbering system) */
+    CHECK_STR([nf stringFromNumber:@-0.5], @"؜-٠٫٥");
+    nf.numberStyle = NSNumberFormatterPercentStyle;
+    CHECK_STR([nf stringFromNumber:@-0.5], @"؜-٥٠٪؜");
+    nf.locale = us; nf.numberStyle = NSNumberFormatterSpellOutStyle;
+    CHECK_STR([nf stringFromNumber:@-0.5], @"minus zero point five");
+    nf.numberStyle = NSNumberFormatterOrdinalStyle;
+    CHECK_STR([nf stringFromNumber:@-0.5], @"−0st");                     /* ICU's rule-based ordinal of -0.5 */
+    CHECK_STR([nf stringFromNumber:@1234567.891], @"1,234,568th");
+    nf.locale = ja;
+    CHECK_STR([nf stringFromNumber:@1234567.891], @"第1,234,568");
+    nf.locale = de;
+    CHECK_STR([nf stringFromNumber:@-0.5], @"−0.");
+    nf.locale = fr; nf.numberStyle = NSNumberFormatterPercentStyle;
+    CHECK_STR([nf stringFromNumber:@1234567.891], @"123 456 789 %");
+    nf.locale = [NSLocale localeWithLocaleIdentifier:@"de_CH"]; nf.numberStyle = NSNumberFormatterCurrencyStyle;
+    CHECK_STR([nf stringFromNumber:@-0.5], @"CHF-0.50");                        /* the negative subpattern "¤-#,##0.00" */
+    nf.locale = hi; nf.numberStyle = NSNumberFormatterScientificStyle;
+    CHECK_STR([nf stringFromNumber:@1234567.891], @"[1.234567891E6]");
+    nf.locale = us; nf.numberStyle = NSNumberFormatterDecimalStyle; nf.maximumFractionDigits = 1;
+    CHECK_STR([nf stringFromNumber:@1234567.891], @"1,234,567.9");
+    nf.minimumFractionDigits = 2; nf.maximumFractionDigits = 2; nf.roundingMode = NSNumberFormatterRoundHalfEven;
+    CHECK_STR([nf stringFromNumber:@2.345], @"2.34");
+    CHECK_STR([nf stringFromNumber:@-1.005], @"-1.00");
+    /* date styles: ICU's patterns and CLDR's zone names for every locale */
+    NSDate *leap = [NSDate dateWithTimeIntervalSince1970:1709214330];            /* 2024-02-29 13:45:30 UTC */
+    NSDateFormatter *df = [NSDateFormatter new];
+    df.timeZone = [NSTimeZone timeZoneWithName:@"America/New_York"];
+    df.locale = us; df.dateStyle = NSDateFormatterFullStyle; df.timeStyle = NSDateFormatterFullStyle;
+    CHECK_STR([df stringFromDate:leap], @"Thursday, February 29, 2024 at 8:45:30 AM Eastern Standard Time");
+    df.locale = de; df.dateStyle = NSDateFormatterLongStyle; df.timeStyle = NSDateFormatterLongStyle;
+    CHECK_STR([df stringFromDate:leap], @"29. Februar 2024 um 08:45:30 GMT-5");
+    df.locale = [NSLocale localeWithLocaleIdentifier:@"en_GB"]; df.dateStyle = NSDateFormatterFullStyle; df.timeStyle = NSDateFormatterFullStyle;
+    CHECK_STR([df stringFromDate:leap], @"Thursday, 29 February 2024 at 08:45:30 Eastern Standard Time");
+    /* time zones: CLDR's names, fixed offsets */
+    NSTimeZone *la = [NSTimeZone timeZoneWithName:@"America/Los_Angeles"], *paris = [NSTimeZone timeZoneWithName:@"Europe/Paris"];
+    CHECK_STR([la localizedName:NSTimeZoneNameStyleStandard locale:us], @"Pacific Standard Time");
+    CHECK_STR([la localizedName:NSTimeZoneNameStyleShortGeneric locale:us], @"PT");
+    CHECK_STR([paris localizedName:NSTimeZoneNameStyleGeneric locale:fr], @"heure d’Europe centrale");
+    if ([NSLocale.currentLocale.localeIdentifier isEqualToString:@"en_US"]) {   /* abbreviations are in the current locale */
+        CHECK_STR([la abbreviationForDate:leap], @"PST");
+        CHECK_STR([paris abbreviationForDate:leap], @"GMT+1");
+    }
+    NSTimeZone *plus2 = [NSTimeZone timeZoneWithName:@"GMT+2"];
+    CHECK_STR(plus2.name, @"GMT+0200");
+    /* the other offsets as swift-foundation parses and names them (TimeZone_GMT.swift), not measured on Apple */
+    CHECK(plus2.secondsFromGMT == 7200 && [NSTimeZone timeZoneWithName:@"UTC-05:30"].secondsFromGMT == -19800 && ![NSTimeZone timeZoneWithName:@"GMT+19"]);
+    CHECK_STR([NSTimeZone timeZoneForSecondsFromGMT:19800].abbreviation, @"GMT+5:30");
+    CHECK_STR([NSTimeZone timeZoneForSecondsFromGMT:-1800].name, @"GMT-0030");
+    /* numbers in string formats with a locale */
+    CHECK_STR(([[NSString alloc] initWithFormat:@"%.2f %d" locale:fr, 1234.5, 1234567]), @"1 234,50 1 234 567");
+    CHECK_STR(([[NSString alloc] initWithFormat:@"%.2f %d %x" locale:nil, 1234.5, 1234567, 255]), @"1234.50 1234567 ff");
+    /* width, precision and flags as CF's __CFStringFormatLocalizedNumber applies them (CF-1153.18 source) */
+    CHECK_STR(([[NSString alloc] initWithFormat:@"%5.3d|%-6d|%+d" locale:us, 7, 42, 1000]), @"  007|42    |+1,000");
+    /* unit names: CLDR's display names */
+    NSMeasurementFormatter *mf = [NSMeasurementFormatter new]; mf.locale = us;
+    CHECK_STR([mf stringFromUnit:NSUnitSpeed.kilometersPerHour], @"km/hour");
+    mf.unitStyle = NSFormattingUnitStyleLong;
+    CHECK_STR([mf stringFromUnit:NSUnitSpeed.kilometersPerHour], @"kilometers per hour");   /* CLDR wide name, not measured */
+}
 static void test_corefoundation(void) {
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
     CHECK(fabs(now + kCFAbsoluteTimeIntervalSince1970 - [[NSDate date] timeIntervalSince1970]) < 5);
@@ -2124,6 +2194,7 @@ int main(int argc, char *argv[]) {
         physical_formatter_checks();
         locale_checks();
         formatter864_checks();
+        icu_formatting_checks();
         calendar864_checks();
         locale_string864_checks();
 
