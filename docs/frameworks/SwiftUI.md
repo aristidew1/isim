@@ -63,6 +63,7 @@
 | API / feature | Status | iOS | Notes |
 |---|---|---|---|
 | `Text` (verbatim, `LocalizedStringKey` with interpolation, font/weight/italic/color) | ✅ | ≤17 | `Text(_:tableName:bundle:comment:)` looks the key up in that table and bundle; `Text(LocalizedStringResource)` resolves like `String(localized:)`. Tested (HelloSwiftUIImageText: test_swiftui_image_text) |
+| `LocalizedStringKey` interpolation with `specifier:` (`_FormatSpecifiable`: the integer and floating-point types), `Animation.spring()` | ✅ | ≤17 | the specifier ("%.0f") formats the value and is its place in the localization key, as on iOS; `.spring()` with no arguments is the response / damping spring (the duration / bounce one is not preferred); tested (test_swiftui_api_surface.py) |
 | `Font` (text styles, `system`, `custom` incl. `relativeTo:`, `Font(CTFont)`, `Font(UIFont)`, `weight`, `width`, `italic`, `monospaced`) | 🟡 | ≤17 | `custom(_:size:relativeTo:)` scales with Dynamic Type like its text style; `Font(CTFont)` uses the face with that PostScript name at its size, `Font(UIFont)` the font itself (bold / italic / monospaced still apply). `width(_:)` reaches UIKit's `systemFont(ofSize:weight:width:)`, which draws the default face (adapted: no condensed or expanded system face on Linux). Tested (HelloSwiftUIImageText: test_swiftui_image_text, test_font_relative_to_dynamic_type) |
 | `Text + Text` concatenation | ✅ | ≤17 | parts keep their own font/colour/weight; mixed styles laid out word by word (adapted); tested (HelloText) |
 | `Text(date, style:)`, `Text(_:format:)`, `Text(timerInterval:)` | ✅ | ≤17 | `.time/.date/.relative/.offset/.timer` styles (relative ones re-render every second), date ranges, `Text(_:format:)` with Foundation format styles, `\(value, format:)` / `\(date, style:)` interpolation, `Text(_:formatter:)`; tested (HelloText) |
@@ -86,7 +87,7 @@
 | `PrimitiveButtonStyle`, `.controlSize`, `.buttonBorderShape` | ✅ | ≤17 | primitive styles build the whole button and call `trigger()`; control size sets bordered padding/font; capsule / rounded / circle shapes; tested (HelloForms -pickers) |
 | `Toggle` (switch) | ✅ | ≤17 | |
 | `toggleStyle` (`.button`, `.checkbox`, custom) | ✅ | ≤17 | `.switch`, `.button` (tinted when on) and custom `ToggleStyle`s (`.checkbox` is macOS-only); `.button` tested (HelloForms -pickers) |
-| `Slider` | ✅ | ≤17 | UISlider; step, value labels, onEditingChanged; tested |
+| `Slider` | ✅ | ≤17 | UISlider; step, value labels, onEditingChanged, the `step:` forms with a label and value labels, and iOS 13's forms (deprecated: `onEditingChanged:minimumValueLabel:maximumValueLabel:label:`); tested |
 | `sliderThumbVisibility(_:)` | ✅ | 26.0 | **adapted**: `.hidden` is UIKit's thumbless slider (a thicker track the finger drags anywhere). Tested (HelloSwiftUI -bars) |
 | `Stepper` | ✅ | ≤17 | value/bounds/step and onIncrement/onDecrement; tested |
 | `Picker` (menu, segmented, wheel, inline, navigationLink styles) | ✅ | ≤17 | all five styles; `.wheel` is a snapping scroll-wheel drawn by isim (no UIPickerView); tested (HelloForms, HelloForms -pickers) |
@@ -150,7 +151,7 @@
 | `.onDelete`, `.onMove`, `.swipeActions`, edit mode | ✅ | ≤17 | swipe to delete, leading/trailing swipe actions (tint, full swipe), edit mode delete buttons and reorder handles; tested (HelloLists) |
 | `deleteDisabled(_:)`, `moveDisabled(_:)`, `selectionDisabled(_:)` | ✅ | ≤17 | **adapted**: on a List row (or every row of a ForEach): no swipe-to-delete and no delete control in edit mode; no reorder handle (the row still counts for the indices `onMove` gets); in `List(selection:)` tapping the row does not select it and edit mode shows no selection circle. Tested (HelloSwiftUIScrolling: test_row_flags, test_selection_disabled) |
 | `Form` | ✅ | ≤17 | inset-grouped rows; `formStyle` ignored |
-| `Section` (header, footer) | ✅ | ≤17 | |
+| `Section` (header, footer), iOS 13's `Section(header:content:)` / `(footer:content:)` / `(header:footer:content:)` | ✅ | ≤17 | the iOS 13 forms (deprecated, still available) take the header / footer views as values; tested (test_swiftui_api_surface.py) |
 | `ForEach` (`id:`, `Identifiable`, `Range`) | ✅ | ≤17 | |
 | `Group`, `AnyView`, `if`/`switch` in builders | ✅ | ≤17 | |
 | `GeometryReader`, `GeometryProxy.size`, `frame(in: .local/.global)`, safe-area insets | ✅ | ≤17 | |
@@ -174,7 +175,7 @@
 | `NavigationLink(destination:)`, `NavigationLink(value:)` | ✅ | ≤17 | |
 | `navigationDestination(for:)` | ✅ | ≤17 | |
 | `navigationDestination(isPresented:)`, `navigationDestination(item:)` | ✅ | ≤17 | pushes while presented; back / `dismiss` reset the binding; tested (HelloLists) |
-| `NavigationView` | ✅ | ≤17 | stack style |
+| `NavigationView`, `navigationViewStyle(_:)`, `NavigationViewStyle` (`.automatic`, `.stack`, `.columns`, `DefaultNavigationViewStyle`, `StackNavigationViewStyle`, `DoubleColumnNavigationViewStyle`, `ColumnNavigationViewStyle`) | ✅ | ≤17 | stack style: in a compact width only its first view (column) is shown, as on iOS (the initial detail view appears where columns fit); adapted: on iPhone every style is a stack, as on iOS; on iPad isim draws NavigationView as a stack too, so the style changes nothing there yet; tested (test_swiftui_api_surface.py) |
 | `NavigationSplitView` | ✅ | ≤17 | iPhone: the columns as a stack, a `List(selection:)` choice shows the next column (tested, HelloLists, HelloSplit). iPad: columns side by side, each with its own navigation bar, a sidebar button, `columnVisibility` binding, `navigationSplitViewColumnWidth`, `.balanced` / `.prominentDetail` (the sidebar floats over the columns), `preferredCompactColumn`; tested (HelloSplit) |
 | `navigationTitle`, `navigationBarTitleDisplayMode` | ✅ | ≤17 | |
 | `navigationSubtitle(_:)` (Text, LocalizedStringKey, StringProtocol) | ✅ | 26.0 | **adapted**: 15 pt secondary text under the large title (List or other content), and 12 pt under the inline title in the bar. Tested (HelloSwiftUIControls PAGE=styles, iOS 26) |
@@ -248,7 +249,7 @@
 | `keyboardType`, `autocorrectionDisabled`, `textInputAutocapitalization`, `submitLabel`, `textContentType` | ✅ | ≤17 | the keyboard type picks the layout (see UIKit); `textContentType(_:)` sets the field's `UITextContentType`, which drives isim's AutoFill (UIKit `textContentType`). Tested (HelloFileDialogs) |
 | `textFieldStyle`, `labelStyle` | ✅ | ≤17 | `.roundedBorder` / `.plain` fields; `.iconOnly` / `.titleOnly` / `.titleAndIcon` and custom `LabelStyle`s; tested (HelloForms -pickers) |
 | `pickerStyle`, `datePickerStyle`, `progressViewStyle`, `gaugeStyle` | ✅ | ≤17 | see the controls above; tested (HelloForms, HelloForms -pickers) |
-| `ViewModifier`, `.modifier` | ✅ | ≤17 | |
+| `ViewModifier`, `.modifier`, `EnvironmentalModifier` | ✅ | ≤17 | an `EnvironmentalModifier` is resolved (`resolve(in:)`) with the modified view's environment each time it evaluates, and the resolved modifier applies; tested (test_swiftui_api_surface.py) |
 | `redacted`, `privacySensitive` | ✅ | ≤17 | `.placeholder` draws text as grey bars and images as grey boxes (tested, HelloForms -pickers); `privacySensitive` content is redacted under `.redacted(reason: .privacy)` (tested, HelloEffects) |
 | `badge`, `help`, `contextMenu` | ✅ | ≤17 | `badge` on tabs and list rows, `contextMenu` (long press -> pop-up menu) tested (HelloLists); `contextMenu(menuItems:preview:)` lifts the preview over a dimmed screen with the menu under it (tested, HelloEffects); `help` is the accessibility hint (no tooltips on iPhone) |
 | `glassEffect(_:in:)`, `Glass` (`.regular`, `.clear`, `.identity`, `tint`, `interactive`) | ✅ | 26.0 | adapted: isim's Liquid Glass drawing behind the view (the backdrop lightly blurred and refracted near the rim — lensing — a translucent, tinted body, top glow and specular rim) in rectangles, rounded rectangles, circles, capsules (other shapes: a capsule); interactive glass grows a little and brightens while touched, without taking the touch from the controls under it. Tested (HelloOSVersions, HelloTabs) |

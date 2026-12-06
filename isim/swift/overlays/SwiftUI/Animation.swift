@@ -57,6 +57,8 @@ public struct Animation: Equatable, Sendable {
         a.velocity = velocity
         return a
     }
+    /// (not preferred: `.spring()` with no arguments stays the response / damping spring, as on iOS)
+    @_disfavoredOverload
     public static func spring(duration: Double = 0.5, bounce: Double = 0, blendDuration: Double = 0) -> Animation {
         spring(response: duration, dampingFraction: bounce >= 0 ? 1 - bounce : 1 / (1 + bounce))
     }

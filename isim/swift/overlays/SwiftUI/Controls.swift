@@ -55,6 +55,44 @@ extension Slider {
         self.value = Slider._double(value); self.bounds = Double(bounds.lowerBound)...Double(bounds.upperBound); step = nil
         self.onEditingChanged = onEditingChanged; self.label = label(); minLabel = minimumValueLabel(); maxLabel = maximumValueLabel()
     }
+    public init<V: BinaryFloatingPoint>(value: Binding<V>, in bounds: ClosedRange<V>, step: V.Stride = 1, @ViewBuilder label: () -> Label,
+                                        @ViewBuilder minimumValueLabel: () -> ValueLabel, @ViewBuilder maximumValueLabel: () -> ValueLabel,
+                                        onEditingChanged: @escaping (Bool) -> Void = { _ in }) where V.Stride: BinaryFloatingPoint {
+        self.value = Slider._double(value); self.bounds = Double(bounds.lowerBound)...Double(bounds.upperBound); self.step = Double(step)
+        self.onEditingChanged = onEditingChanged; self.label = label(); minLabel = minimumValueLabel(); maxLabel = maximumValueLabel()
+    }
+    // iOS 13's forms, label last and the value labels as values (deprecated on Apple, still available)
+    @available(iOS, introduced: 13.0, deprecated: 100000.0, renamed: "Slider(value:in:label:minimumValueLabel:maximumValueLabel:onEditingChanged:)")
+    public init<V: BinaryFloatingPoint>(value: Binding<V>, in bounds: ClosedRange<V> = 0...1, onEditingChanged: @escaping (Bool) -> Void = { _ in },
+                                        minimumValueLabel: ValueLabel, maximumValueLabel: ValueLabel, label: () -> Label) where V.Stride: BinaryFloatingPoint {
+        self.value = Slider._double(value); self.bounds = Double(bounds.lowerBound)...Double(bounds.upperBound); step = nil
+        self.onEditingChanged = onEditingChanged; self.label = label(); minLabel = minimumValueLabel; maxLabel = maximumValueLabel
+    }
+    @available(iOS, introduced: 13.0, deprecated: 100000.0, renamed: "Slider(value:in:step:label:minimumValueLabel:maximumValueLabel:onEditingChanged:)")
+    public init<V: BinaryFloatingPoint>(value: Binding<V>, in bounds: ClosedRange<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in },
+                                        minimumValueLabel: ValueLabel, maximumValueLabel: ValueLabel, label: () -> Label) where V.Stride: BinaryFloatingPoint {
+        self.value = Slider._double(value); self.bounds = Double(bounds.lowerBound)...Double(bounds.upperBound); self.step = Double(step)
+        self.onEditingChanged = onEditingChanged; self.label = label(); minLabel = minimumValueLabel; maxLabel = maximumValueLabel
+    }
+}
+extension Slider where ValueLabel == EmptyView {
+    public init<V: BinaryFloatingPoint>(value: Binding<V>, in bounds: ClosedRange<V>, step: V.Stride = 1, @ViewBuilder label: () -> Label,
+                                        onEditingChanged: @escaping (Bool) -> Void = { _ in }) where V.Stride: BinaryFloatingPoint {
+        self.value = Slider._double(value); self.bounds = Double(bounds.lowerBound)...Double(bounds.upperBound); self.step = Double(step)
+        self.onEditingChanged = onEditingChanged; self.label = label(); minLabel = nil; maxLabel = nil
+    }
+    @available(iOS, introduced: 13.0, deprecated: 100000.0, renamed: "Slider(value:in:label:onEditingChanged:)")
+    public init<V: BinaryFloatingPoint>(value: Binding<V>, in bounds: ClosedRange<V> = 0...1, onEditingChanged: @escaping (Bool) -> Void = { _ in },
+                                        label: () -> Label) where V.Stride: BinaryFloatingPoint {
+        self.value = Slider._double(value); self.bounds = Double(bounds.lowerBound)...Double(bounds.upperBound); step = nil
+        self.onEditingChanged = onEditingChanged; self.label = label(); minLabel = nil; maxLabel = nil
+    }
+    @available(iOS, introduced: 13.0, deprecated: 100000.0, renamed: "Slider(value:in:step:label:onEditingChanged:)")
+    public init<V: BinaryFloatingPoint>(value: Binding<V>, in bounds: ClosedRange<V>, step: V.Stride = 1, onEditingChanged: @escaping (Bool) -> Void = { _ in },
+                                        label: () -> Label) where V.Stride: BinaryFloatingPoint {
+        self.value = Slider._double(value); self.bounds = Double(bounds.lowerBound)...Double(bounds.upperBound); self.step = Double(step)
+        self.onEditingChanged = onEditingChanged; self.label = label(); minLabel = nil; maxLabel = nil
+    }
 }
 
 final class _SliderNode: _Node {

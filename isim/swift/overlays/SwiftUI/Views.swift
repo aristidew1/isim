@@ -309,12 +309,35 @@ public struct LocalizedStringKey: Equatable, ExpressibleByStringInterpolation, S
         public mutating func appendInterpolation(_ s: String) { key += "%@"; arguments.append(s) }
         public mutating func appendInterpolation<T: BinaryInteger>(_ v: T) { key += "%lld"; arguments.append(String(v)) }
         public mutating func appendInterpolation<T>(_ v: T) { key += "%@"; arguments.append(String(describing: v)) }
+        /// A value formatted with a printf-style specifier ("%.2f"), which is also its place in the localization key.
+        public mutating func appendInterpolation<T: _FormatSpecifiable>(_ value: T, specifier: String) {
+            key += specifier; arguments.append(String(format: specifier, value._arg))
+        }
     }
     func resolved(_ bundle: Bundle? = nil, table: String? = nil) -> String {
         let format = (bundle ?? .main).localizedString(forKey: key, value: nil, table: table)
         return arguments.isEmpty ? format : _format(format, arguments)
     }
 }
+/// A value `appendInterpolation(_:specifier:)` formats (Apple's protocol: the C argument and its default specifier).
+public protocol _FormatSpecifiable: Equatable {
+    associatedtype _Arg: CVarArg
+    var _arg: _Arg { get }
+    var _specifier: String { get }
+}
+extension Int: _FormatSpecifiable { public var _arg: Int { self }; public var _specifier: String { "%lld" } }
+extension Int8: _FormatSpecifiable { public var _arg: Int32 { Int32(self) }; public var _specifier: String { "%d" } }
+extension Int16: _FormatSpecifiable { public var _arg: Int32 { Int32(self) }; public var _specifier: String { "%d" } }
+extension Int32: _FormatSpecifiable { public var _arg: Int32 { self }; public var _specifier: String { "%d" } }
+extension Int64: _FormatSpecifiable { public var _arg: Int64 { self }; public var _specifier: String { "%lld" } }
+extension UInt: _FormatSpecifiable { public var _arg: UInt { self }; public var _specifier: String { "%llu" } }
+extension UInt8: _FormatSpecifiable { public var _arg: UInt32 { UInt32(self) }; public var _specifier: String { "%u" } }
+extension UInt16: _FormatSpecifiable { public var _arg: UInt32 { UInt32(self) }; public var _specifier: String { "%u" } }
+extension UInt32: _FormatSpecifiable { public var _arg: UInt32 { self }; public var _specifier: String { "%u" } }
+extension UInt64: _FormatSpecifiable { public var _arg: UInt64 { self }; public var _specifier: String { "%llu" } }
+extension Float: _FormatSpecifiable { public var _arg: Float { self }; public var _specifier: String { "%f" } }
+extension Double: _FormatSpecifiable { public var _arg: Double { self }; public var _specifier: String { "%lf" } }
+
 func _format(_ format: String, _ args: [String]) -> String {
     var out = "", argIndex = 0
     var i = format.startIndex
@@ -323,11 +346,18 @@ func _format(_ format: String, _ args: [String]) -> String {
         if c == "%", format.index(after: i) < format.endIndex {
             var j = format.index(after: i)
             if format[j] == "%" { out += "%"; i = format.index(after: j); continue }
-            var digits = ""
-            while j < format.endIndex, format[j].isNumber { digits.append(format[j]); j = format.index(after: j) }
+            // %[n$][flags][width][.precision][length]conversion: the argument (already formatted) replaces it all
+            var digits = "", k = j
+            while k < format.endIndex, format[k].isNumber { digits.append(format[k]); k = format.index(after: k) }
             var position: Int? = nil
-            if j < format.endIndex, format[j] == "$" { position = Int(digits).map { $0 - 1 }; j = format.index(after: j) }
-            while j < format.endIndex, "lhqzt".contains(format[j]) { j = format.index(after: j) }
+            if k < format.endIndex, format[k] == "$" { position = Int(digits).map { $0 - 1 }; j = format.index(after: k) }
+            while j < format.endIndex, "-+ #0'".contains(format[j]) { j = format.index(after: j) }
+            while j < format.endIndex, format[j].isNumber || format[j] == "*" { j = format.index(after: j) }
+            if j < format.endIndex, format[j] == "." {
+                j = format.index(after: j)
+                while j < format.endIndex, format[j].isNumber || format[j] == "*" { j = format.index(after: j) }
+            }
+            while j < format.endIndex, "lhqzjtL".contains(format[j]) { j = format.index(after: j) }
             if j < format.endIndex {
                 let idx = position ?? argIndex
                 if position == nil { argIndex += 1 }

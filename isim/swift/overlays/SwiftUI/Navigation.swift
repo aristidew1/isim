@@ -53,6 +53,20 @@ extension Section where Footer == EmptyView {
 extension Section where Parent == EmptyView {
     public init(@ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) { header = nil; self.content = content(); self.footer = footer() }
 }
+// iOS 13's initializers taking the header / footer views as values (deprecated on Apple for the closure forms above,
+// still available)
+extension Section {
+    @available(iOS, introduced: 13.0, deprecated: 100000.0, renamed: "Section(content:header:footer:)")
+    public init(header: Parent, footer: Footer, @ViewBuilder content: () -> Content) { self.header = header; self.content = content(); self.footer = footer }
+}
+extension Section where Footer == EmptyView {
+    @available(iOS, introduced: 13.0, deprecated: 100000.0, renamed: "Section(content:header:)")
+    public init(header: Parent, @ViewBuilder content: () -> Content) { self.header = header; self.content = content(); footer = nil }
+}
+extension Section where Parent == EmptyView {
+    @available(iOS, introduced: 13.0, deprecated: 100000.0, renamed: "Section(content:footer:)")
+    public init(footer: Footer, @ViewBuilder content: () -> Content) { header = nil; self.content = content(); self.footer = footer }
+}
 
 /// A section: in a List its header, rows and footer; in a stack (LazyVStack, ...) its views follow one another like a
 /// group's (the header can stay pinned: Lazy+Pinned.swift).
@@ -678,12 +692,58 @@ extension NavigationLink where Destination == Never, Label == Text {
     public init<P: Hashable>(_ titleKey: LocalizedStringKey, value: P?) { self.init(value: value) { Text(titleKey) } }
     @_disfavoredOverload public init<S: StringProtocol, P: Hashable>(_ title: S, value: P?) { self.init(value: value) { Text(title) } }
 }
-/// NavigationView: same as a NavigationStack on iPhone.
+/// NavigationView: same as a NavigationStack on iPhone. Its views are columns (a sidebar, then the initial detail):
+/// in a compact width only the first is shown, as on iOS (the others appear only where columns fit).
 public struct NavigationView<Content: View>: View, _PrimitiveView {
     let content: Content
     public init(@ViewBuilder content: () -> Content) { self.content = content() }
     public var body: Never { fatalError() }
-    func _makeNode(_ ctx: _Context) -> _Node { NavigationStack { content }._makeNode(ctx) }
+    func _makeNode(_ ctx: _Context) -> _Node {
+        if ctx.environment.horizontalSizeClass != .regular, let columns = content as? any _IsimColumnViews,
+           let first = columns._isimColumns.first, columns._isimColumns.count > 1 {
+            return NavigationStack { AnyView(first) }._makeNode(ctx)
+        }
+        return NavigationStack { content }._makeNode(ctx)
+    }
+}
+/// a view builder's several views (NavigationView's columns)
+protocol _IsimColumnViews { var _isimColumns: [any View] { get } }
+extension TupleView: _IsimColumnViews { var _isimColumns: [any View] { children } }
+
+// NavigationView's styles (iOS 13-15, deprecated on Apple for NavigationStack / NavigationSplitView, still available).
+// On iPhone every style shows a stack, as on iOS; isim's NavigationView is a stack on iPad as well, so the style changes
+// nothing yet (adapted).
+/// A specification for the appearance and interaction of a navigation view.
+@available(iOS, introduced: 13.0, deprecated: 100000.0, message: "replace styled NavigationView with NavigationStack or NavigationSplitView instead")
+public protocol NavigationViewStyle {}
+/// The default navigation view style: a stack on iPhone, columns on iPad.
+@available(iOS, introduced: 13.0, deprecated: 100000.0, message: "replace styled NavigationView with NavigationStack or NavigationSplitView instead")
+public struct DefaultNavigationViewStyle: NavigationViewStyle { public init() {} }
+/// A navigation view style that shows one view at a time.
+@available(iOS, introduced: 13.0, deprecated: 100000.0, message: "replace stack-styled NavigationView with NavigationStack")
+public struct StackNavigationViewStyle: NavigationViewStyle { public init() {} }
+/// A navigation view style that shows a leading column and a detail column.
+@available(iOS, introduced: 13.0, deprecated: 100000.0, message: "replace styled NavigationView with NavigationSplitView instead")
+public struct DoubleColumnNavigationViewStyle: NavigationViewStyle { public init() {} }
+/// A navigation view style that shows the views in columns.
+@available(iOS, introduced: 15.0, deprecated: 100000.0, message: "replace column-styled NavigationView with NavigationSplitView")
+public struct ColumnNavigationViewStyle: NavigationViewStyle { init() {} }
+@available(iOS, introduced: 13.0, deprecated: 100000.0, message: "replace styled NavigationView with NavigationStack or NavigationSplitView instead")
+extension NavigationViewStyle where Self == DefaultNavigationViewStyle {
+    public static var automatic: DefaultNavigationViewStyle { DefaultNavigationViewStyle() }
+}
+@available(iOS, introduced: 13.0, deprecated: 100000.0, message: "replace stack-styled NavigationView with NavigationStack")
+extension NavigationViewStyle where Self == StackNavigationViewStyle {
+    public static var stack: StackNavigationViewStyle { StackNavigationViewStyle() }
+}
+@available(iOS, introduced: 15.0, deprecated: 100000.0, message: "replace column-styled NavigationView with NavigationSplitView")
+extension NavigationViewStyle where Self == ColumnNavigationViewStyle {
+    public static var columns: ColumnNavigationViewStyle { ColumnNavigationViewStyle() }
+}
+extension View {
+    /// Sets the style for navigation views within this view.
+    @available(iOS, introduced: 13.0, deprecated: 100000.0, message: "replace styled NavigationView with NavigationStack or NavigationSplitView instead")
+    public func navigationViewStyle<S: NavigationViewStyle>(_ style: S) -> some View { self }
 }
 
 final class _NavStackNode: _Node {
