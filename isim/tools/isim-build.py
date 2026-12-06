@@ -45,9 +45,15 @@ What it does per target (dependencies first, also across the projects of a works
     iOS apps; the build says so and the iOS app is built without its Watch/ content
   * embeds app extensions into <App>.app/PlugIns/, App Clips (product type ...application.on-demand-install-capable)
     into <App>.app/AppClips/ and frameworks into <App>.app/Frameworks/ (copy-files phases)
+  * SiriKit intent definitions: the definition in the bundle and Xcode's generated intent classes, one Swift file per
+    class in DerivedSources/IntentDefinitionGenerated/<definition>/ (Xcode's layout)
   * Swift packages: local packages are built from source (Swift and C/ObjC targets, dependencies between
     packages, resources with Bundle.module, binary targets with a local .xcframework); manifests are read with
-    `swift package dump-package`. Remote packages: a local checkout in -package-cache DIR / $ISIM_PACKAGE_CACHE
+    `swift package dump-package` (which picks a version-specific Package@swift-X.swift like SwiftPM). Local packages
+    are what Xcode opens as such: XCLocalSwiftPackageReferences, and project or workspace references to a folder with
+    a Package.swift (a workspace's serve all its projects); a local package replaces a remote dependency of the same
+    identity. Package targets get -package-name (the package identity, as SwiftPM passes it; Xcode targets:
+    SWIFT_PACKAGE_NAME). Remote packages: a local checkout in -package-cache DIR / $ISIM_PACKAGE_CACHE
     (DIR/<name> or DIR/checkouts/<name>) first, else fetched with git into the package cache (default
     $XDG_CACHE_HOME/isim/packages) at the revision pinned in Package.resolved, or resolved from the requirement and the repository's tags and pinned there
     (-onlyUsePackageVersionsFromResolvedFile / -disableAutomaticPackageResolution refuse; -resolvePackageDependencies
@@ -1187,7 +1193,10 @@ def dump_package(path, cache_dir):
     manifest = os.path.join(path, 'Package.swift')
     if not os.path.exists(manifest):
         fail(f'{path}: no Package.swift')
-    if os.path.exists(cache) and os.path.getmtime(cache) >= os.path.getmtime(manifest):
+    # SwiftPM itself picks the manifest: a version-specific Package@swift-X[.Y[.Z]].swift for the toolchain's version
+    # when there is one (e.g. Package@swift-6.1.swift when Package.swift needs a newer tools version)
+    manifests = [manifest] + [os.path.join(path, f) for f in os.listdir(path) if re.fullmatch(r'Package@swift-[0-9.]+\.swift', f)]
+    if os.path.exists(cache) and os.path.getmtime(cache) >= max(os.path.getmtime(f) for f in manifests):
         with open(cache) as f:
             return json.load(f)
     with tempfile.TemporaryDirectory(prefix='isim-spm-') as scratch:
@@ -1219,6 +1228,18 @@ SwiftSyntaxMacros'''.split())
 
 def norm_url(url):
     return (url or '').lower().rstrip('/').removesuffix('.git')
+
+
+def c99_identifier(name):
+    """SwiftPM's spm_mangledToC99ExtendedIdentifier (what -package-name gets from a package identity): characters that
+    cannot be in a C99 extended identifier become _ (ASCII: anything but letters, digits and _; other characters are
+    kept when they are letters or digits, as C99's Annex D allows), and so does a leading digit"""
+    import unicodedata
+    chars = [c if (c.isascii() and (c.isalnum() or c == '_')) or (not c.isascii() and unicodedata.category(c)[0] in 'LN')
+             else '_' for c in unicodedata.normalize('NFC', name)]
+    if chars and chars[0].isdigit():
+        chars[0] = '_'
+    return ''.join(chars)
 
 
 def package_identity(url):
@@ -1362,8 +1383,41 @@ class Packages:
         self.automatic = True     # resolve unpinned packages from their requirements (and write Package.resolved)
         self._pins = None
         self.remotes = {}         # identity -> checkout dir (this build)
+        self.local_roots = []     # the workspace's local packages (folders with a Package.swift it refers to)
+        self.trait_requests = {}  # package dir -> traits its dependents ask for
 
     # -- locating packages --
+    def local_dirs(self, project=None):
+        """Folders of the local packages a target of `project` sees, as Xcode resolves a package product dependency
+        that names no package: the project's own local packages, then the workspace's (every project's, without
+        `project`)"""
+        projects = [project] if project is not None else self.b.projects
+        return list(dict.fromkeys([d for p in projects for d in p.local_packages()] + self.local_roots))
+
+    def local_override(self, ident):
+        """A local package of the workspace or its projects with the identity of a remote package: Xcode builds the
+        local one instead of fetching the remote one (editing a package dependency locally)"""
+        for d in self.local_dirs():
+            if os.path.basename(d).lower() == ident:
+                return d
+        return None
+
+    def identity_of(self, pkg_dir):
+        """SwiftPM's identity of the package in pkg_dir: its URL's for a fetched remote package, else (a local
+        package) the folder's name, lowercased"""
+        for ident, d in self.remotes.items():
+            if d == pkg_dir:
+                return ident
+        return os.path.basename(os.path.normpath(pkg_dir)).lower()
+
+    def package_name_flags(self, pkg_dir, m, t):
+        """-package-name for a package target, as SwiftPM (and Xcode, through SWIFT_PACKAGE_NAME) passes it: the
+        package's identity as a C99 identifier, for manifests of tools version 5.9 or later (where `package` access
+        exists), unless the target sets packageAccess: false"""
+        version = parse_version(m.get('toolsVersion', {}).get('_version', '5.9'))
+        if not version or version[0] < (5, 9, 0) or t.get('packageAccess', True) is False:
+            return []
+        return ['-package-name', c99_identifier(self.identity_of(pkg_dir))]
     def cache_dirs(self):
         dirs = list(self.b.package_cache)
         if os.environ.get('ISIM_PACKAGE_CACHE'):
@@ -1403,6 +1457,11 @@ class Packages:
         ident = package_identity(url)
         if ident in self.remotes:
             return self.remotes[ident]
+        override = self.local_override(ident)
+        if override:
+            log(f'{ident}: the local package {override} replaces {url}')
+            self.remotes[ident] = override
+            return override
         local = self.checkout(url, ident)
         if local:
             log(f'{ident}: remote package from the local checkout {local} (not fetched)')
@@ -1533,8 +1592,7 @@ class Packages:
                 ref = p.objects[rid]
                 if ref.get('isa') == 'XCRemoteSwiftPackageReference':
                     todo.append(self.remote(ref.get('repositoryURL', ''), requirement_of_ref(ref)))
-                elif ref.get('isa') == 'XCLocalSwiftPackageReference':
-                    todo.append(os.path.normpath(os.path.join(p.root, ref.get('relativePath', ''))))
+        todo += self.local_dirs()                        # local packages (projects' and the workspace's)
         seen = set()
         while todo:
             d = todo.pop()
@@ -1548,6 +1606,41 @@ class Packages:
             self.manifests[path] = dump_package(path, os.path.join(self.b.outdir, 'obj', 'packages'))
         return self.manifests[path]
 
+    # -- package traits (SE-0450) --
+    def enabled_traits(self, pkg_dir):
+        """the package's enabled traits: those its dependents ask for (its default traits when one names none; a root
+        package's default traits), with the traits each enabled trait enables"""
+        traits = {t['name']: t for t in self.manifest(pkg_dir).get('traits', [])}
+        todo, out = list(self.trait_requests.get(pkg_dir, {'default'})), set()
+        while todo:
+            n = todo.pop()
+            if n not in out:
+                out.add(n)
+                todo += traits.get(n, {}).get('enabledTraits', [])
+        return {n for n in out if n != 'default' and n in traits}
+
+    def request_traits(self, dep_dir, traits, from_dir):
+        """records the traits a package asks of a dependency (`.package(..., traits: [...])`; none named: its defaults)"""
+        names = set()
+        for t in (traits if traits is not None else [{'name': 'default'}]):
+            name, cond = (t.get('name'), t.get('condition')) if isinstance(t, dict) else (t, None)
+            if name and self.condition_holds(cond, from_dir):
+                names.add(name)
+        self.trait_requests.setdefault(dep_dir, set()).update(names)
+
+    def condition_holds(self, cond, pkg_dir=None):
+        """whether a target dependency's or a setting's condition holds when building for iOS: its platforms, its
+        configuration, and its traits (one of them enabled in the package)"""
+        cond = cond or {}
+        plats = cond.get('platformNames')
+        if plats and 'ios' not in plats:
+            return False
+        if cond.get('config') and cond['config'] != self.b.configuration.lower():
+            return False
+        if cond.get('traits') and pkg_dir and not set(cond['traits']) & self.enabled_traits(pkg_dir):
+            return False
+        return True
+
     def dependency_dirs(self, pkg_dir):
         """{identity or name (lowercase): package dir} for the package's declared dependencies."""
         out = {}
@@ -1558,6 +1651,7 @@ class Packages:
                 if path and not os.path.isabs(path):
                     path = os.path.normpath(os.path.join(pkg_dir, path))
                 out[d.get('identity', os.path.basename(path)).lower()] = path
+                self.request_traits(path, d.get('traits'), pkg_dir)
             elif 'sourceControl' in dep:
                 d = dep['sourceControl'][0]
                 loc = d.get('location', {})
@@ -1572,6 +1666,7 @@ class Packages:
                     out[ident] = ('missing', url)
                 else:
                     out[ident] = path
+                    self.request_traits(path, d.get('traits'), pkg_dir)
         return out
 
     # -- products --
@@ -1582,13 +1677,7 @@ class Packages:
             url = ref.get('repositoryURL', '')
             return self.product(self.remote(url, requirement_of_ref(ref)), product)
         if ref is None:                             # product of a local package: find the package that has it
-            refs = [project.objects[r] for r in project.project.get('packageReferences', [])
-                    if project.objects[r].get('isa') == 'XCLocalSwiftPackageReference']
-            # Xcode also lists local packages as file references (folders with a Package.swift)
-            dirs = [os.path.normpath(os.path.join(project.root, r.get('relativePath', ''))) for r in refs]
-            dirs += [project.path_of(oid) for oid, o in project.objects.items()
-                     if o.get('isa') == 'PBXFileReference' and o.get('lastKnownFileType') == 'wrapper'
-                     and os.path.exists(os.path.join(project.path_of(oid), 'Package.swift'))]
+            dirs = self.local_dirs(project)
         else:
             dirs = [os.path.normpath(os.path.join(project.root, ref.get('relativePath', '')))]
         for d in dirs:
@@ -1652,6 +1741,10 @@ class Packages:
         deps = self.empty()
         dep_dirs = None
         for d in t.get('dependencies', []):
+            spec = d.get('byName') or d.get('target') or d.get('product') or []
+            cond = spec[1] if ('byName' in d or 'target' in d) and len(spec) > 1 else spec[3] if len(spec) > 3 else None
+            if not self.condition_holds(cond, pkg_dir):
+                continue                                 # e.g. `condition: .when(platforms: [.linux])`
             if 'byName' in d or 'target' in d:
                 name = (d.get('byName') or d.get('target'))[0]
                 if name in targets:
@@ -1713,10 +1806,11 @@ class Packages:
             same_toolchain = False
         if not same_toolchain or not os.path.exists(lib) or os.path.getmtime(lib) < max(os.path.getmtime(f) for f in srcs):
             log(f'{tname}: macro target, built as a compiler plugin (lib{tname}.so, the toolchain\'s swift-syntax)')
-            _, flags, _ = self.settings_of(t, 'swift')
+            _, flags, _ = self.settings_of(t, 'swift', pkg_dir)
             libs = [f'-l{n}' for n in sorted(SWIFT_SYNTAX_HOST)]
             th = os.path.join(swift_toolchain(), 'lib', 'swift', 'host')
             r = subprocess.run(swift_tool('swiftc', '-O', '-emit-library', '-parse-as-library', '-module-name', tname, *flags,
+                                          *self.package_name_flags(pkg_dir, m, t),
                                           '-I', host_dir, '-L', host_dir, '-I', th, '-L', th,
                                           '-lSwiftCompilerPlugin', *libs, '-Xlinker', '-rpath', '-Xlinker', th,
                                           '-Xlinker', '-rpath', '-Xlinker', host_dir, '-o', lib, *srcs),
@@ -1796,17 +1890,13 @@ class Packages:
                     return os.path.join(dp, d)
         fail(f'binary target {t["name"]}: {url} has no .xcframework')
 
-    def settings_of(self, t, tool):
+    def settings_of(self, t, tool, pkg_dir=None):
         """(defines, flags, header paths) of a package target for tool 'swift', 'c'/'cxx' or 'linker'."""
         defines, flags, headers = [], [], []
         for s in t.get('settings', []):
             if s.get('tool') not in ((tool,) if tool in ('swift', 'linker') else ('c', 'cxx')):
                 continue
-            cond = s.get('condition') or {}
-            plats = cond.get('platformNames')
-            if plats and 'ios' not in plats:
-                continue
-            if cond.get('config') and cond['config'] != self.b.configuration.lower():
+            if not self.condition_holds(s.get('condition'), pkg_dir):
                 continue
             kind = s.get('kind', {})
             if 'define' in kind:
@@ -1824,6 +1914,16 @@ class Packages:
             elif 'linkedLibrary' in kind:
                 flags.append('-l' + kind['linkedLibrary']['_0'])
         return defines, flags, headers
+
+    def target_language_mode(self, t):
+        """a target's own Swift language mode (swiftSettings: .swiftLanguageMode(.v5), tools version 6), or None"""
+        mode = None
+        for s in t.get('settings', []):
+            kind = s.get('kind', {})
+            plats = (s.get('condition') or {}).get('platformNames')
+            if s.get('tool') == 'swift' and 'swiftLanguageMode' in kind and (not plats or 'ios' in plats):
+                mode = str(kind['swiftLanguageMode']['_0'])
+        return mode
 
     def source_target(self, pkg_dir, m, t, deps):
         tname = t['name']
@@ -1889,7 +1989,7 @@ class Packages:
             log(f'{tname}: resources -> {bundle_name} (Bundle.module)')
         if csrc:
             include = os.path.join(src, t.get('publicHeadersPath') or 'include')
-            defines, flags, headers = self.settings_of(t, 'c')
+            defines, flags, headers = self.settings_of(t, 'c', pkg_dir)
             cflags = ['-I', include, '-I', src] + [f for h in headers for f in ('-I', os.path.join(src, h))]
             cflags += [f'-D{d}' for d in defines] + deps['cc_flags']
             cflags += ['-DSWIFT_PACKAGE=1'] + (['-DDEBUG=1'] if self.b.configuration == 'Debug' else [])
@@ -1920,11 +2020,13 @@ class Packages:
             sv = '6' if int(version.split('.')[0]) >= 6 else '5'
             if langs:
                 sv = '6' if '6' in langs else '5'
-            defines, flags, _ = self.settings_of(t, 'swift')
+            sv = self.target_language_mode(t) or sv
+            defines, flags, _ = self.settings_of(t, 'swift', pkg_dir)
+            defines += sorted(self.enabled_traits(pkg_dir))   # SE-0450: enabled traits are compilation conditions
             obj = os.path.join(objdir, f'{tname}.o')
             cmd = [ISIM, 'swiftc', '-parse-as-library', '-module-name', tname, '-swift-version', sv, '-D', 'SWIFT_PACKAGE',
                    '-I', modules, '-emit-module', '-emit-module-path', os.path.join(modules, tname + '.swiftmodule'),
-                   '-wmo', '-c', '-o', obj] + self.b.swift_opt_flags() + deps['swift_flags'] + flags
+                   '-wmo', '-c', '-o', obj] + self.package_name_flags(pkg_dir, m, t) + self.b.swift_opt_flags() + deps['swift_flags'] + flags
             if self.b.configuration == 'Debug':
                 cmd += ['-D', 'DEBUG', '-enable-testing']
             for d in defines:
@@ -1934,7 +2036,7 @@ class Packages:
             res['objs'].append(obj)
         if not swift and not csrc:
             log(f'{tname}: package target has no sources')
-        res['link'] += self.settings_of(t, 'linker')[1]        # linkerSettings: linkedFramework / linkedLibrary / unsafeFlags
+        res['link'] += self.settings_of(t, 'linker', pkg_dir)[1]        # linkerSettings: linkedFramework / linkedLibrary / unsafeFlags
         return res
 
 
@@ -2481,6 +2583,8 @@ class Builder:
             if s.get('ENABLE_TESTABILITY') == 'YES' and (target.name in self.testing or kind not in ('app', 'appex')):
                 cmd.append('-enable-testing')
             cmd += split_setting(s.get('OTHER_SWIFT_FLAGS'))
+            if s.get('SWIFT_PACKAGE_NAME'):                         # Package Access Identifier (Swift Build: -package-name)
+                cmd += ['-package-name', s['SWIFT_PACKAGE_NAME']]
             for cond in split_setting(s.get('SWIFT_ACTIVE_COMPILATION_CONDITIONS')):
                 cmd += ['-D', cond]
             for d in split_setting(s.get('SWIFT_INCLUDE_PATHS')):
@@ -3340,6 +3444,7 @@ def main():
             scheme = Scheme(*schemes[a.scheme])
     configuration = a.configuration or (scheme.configuration('LaunchAction') if scheme else 'Debug')
     b = Builder(projects, configuration, outdir, overrides, a.package_cache, not a.skip_script_phases)
+    b.packages.local_roots = Workspace(workspace).packages if workspace else []
     b.packages.resolved_file = resolved_file_path(workspace, projects)
     b.packages.automatic = not (a.disableAutomaticPackageResolution or a.onlyUsePackageVersionsFromResolvedFile)
     targets = []

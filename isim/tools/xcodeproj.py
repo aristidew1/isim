@@ -146,6 +146,20 @@ class Project:
     def configurations(self):
         return [self.objects[c]['name'] for c in self.objects[self.project['buildConfigurationList']]['buildConfigurations']]
 
+    def local_packages(self):
+        """Folders of the project's local Swift packages: its XCLocalSwiftPackageReferences, and file references to a
+        folder with a Package.swift (a package added to the project; Xcode opens it as a local package whatever its
+        lastKnownFileType: wrapper, folder, ...)."""
+        out = [os.path.normpath(os.path.join(self.root, self.objects[r].get('relativePath', '')))
+               for r in self.project.get('packageReferences', [])
+               if self.objects[r].get('isa') == 'XCLocalSwiftPackageReference']
+        for oid, o in self.objects.items():
+            if o.get('isa') == 'PBXFileReference' and o.get('sourceTree', '<group>') in ('<group>', 'SOURCE_ROOT', '<absolute>'):
+                path = self.path_of(oid)
+                if path not in out and is_package_dir(path):
+                    out.append(path)
+        return out
+
     def product_owner(self, ref):
         """Name of the target in this project whose productReference is ref (or None)."""
         for t in self.project['targets']:
@@ -499,12 +513,15 @@ def cross_dependencies(target):
 
 
 class Workspace:
-    """An .xcworkspace (contents.xcworkspacedata): its projects, in order."""
+    """An .xcworkspace (contents.xcworkspacedata): its projects, in order, and its local Swift packages (references to
+    folders with a Package.swift, which Xcode opens as packages: their products are available to every project of
+    the workspace)."""
     def __init__(self, path):
         import xml.etree.ElementTree as ET
         self.path = os.path.abspath(path)
         self.root = os.path.dirname(self.path)
         self.projects = []
+        self.packages = []
         tree = ET.parse(os.path.join(self.path, 'contents.xcworkspacedata')).getroot()
 
         def walk(node, base):
@@ -523,7 +540,15 @@ class Workspace:
                     walk(child, full)
                 elif child.tag == 'FileRef' and full.endswith('.xcodeproj') and os.path.isdir(full):
                     self.projects.append(full)
+                elif child.tag == 'FileRef' and is_package_dir(full) and full not in self.packages:
+                    self.packages.append(full)
         walk(tree, self.root)
+
+
+def is_package_dir(path):
+    """whether a folder that a workspace or project refers to is a Swift package (it has a Package.swift): Xcode opens
+    such a reference as a local package, whatever its file type says"""
+    return os.path.isdir(path) and os.path.isfile(os.path.join(path, 'Package.swift'))
 
 
 def scheme_files(containers):
