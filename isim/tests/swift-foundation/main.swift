@@ -51,6 +51,20 @@ func stringBehaviourChecks() {
           == ["file1", "File1", "file1.txt", "file2", "file10"], "localizedStandardCompare: lowercase first among equals")
 }
 
+/// URL path operations, relative URLs and percent encoding as on iOS 18.6 (ProbeKit reference)
+func urlBehaviourChecks() {
+    let u = URL(string: "https://user:pass@example.com:8443/path/to/file.tar.gz?x=1&y=2#frag")!
+    check(u.deletingLastPathComponent().absoluteString == "https://user:pass@example.com:8443/path/to/?x=1&y=2#frag"
+          && u.deletingPathExtension().lastPathComponent == "file.tar", "URL.deletingLastPathComponent / deletingPathExtension keep the rest")
+    let rel = URL(string: "../c", relativeTo: URL(string: "https://ex.com/a/b/")!)!
+    check(rel.relativeString == "../c" && rel.absoluteString == "https://ex.com/a/c" && rel.baseURL?.absoluteString == "https://ex.com/a/b/",
+          "a relative URL keeps its string and base")
+    check(URL(fileURLWithPath: "/tmp/../tmp/./a b.txt").path(percentEncoded: true) == "/tmp/../tmp/./a%20b.txt", "URL.path(percentEncoded: true)")
+    check("a b&c=d/é?".addingPercentEncoding(withAllowedCharacters: .alphanumerics) == "a%20b%26c%3Dd%2F%C3%A9%3F",
+          "addingPercentEncoding encodes every non-ASCII character")
+    check(URL(string: "HTTPS://EXAMPLE.COM:443/Path")!.scheme == "HTTPS", "URL keeps the scheme as written")
+}
+
 /// CoreFoundation from Swift (CFURL, CFLocale, CFPreferences: managed like Apple's) and String.applyingTransform
 /// Swift collection literals for Foundation classes (Apple's overlay: NSArray / NSOrderedSet ExpressibleByArrayLiteral,
 /// NSDictionary ExpressibleByDictionaryLiteral) and ListFormatter's Swift name, string(from:)
@@ -1141,6 +1155,7 @@ func lockingChecks() {
         errorTextChecks()
         descriptionChecks()
         stringBehaviourChecks()
+        urlBehaviourChecks()
         print("swift foundation test: \(checks - failures)/\(checks) passed")
         exit(Int32(failures))
     }

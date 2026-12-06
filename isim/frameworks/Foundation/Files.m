@@ -31,14 +31,17 @@ static NSString *encode_path(NSString *path, BOOL keepSlash) {
     }
     return out;
 }
-@implementation NSURL { NSString *_string; NSString *_scheme, *_host, *_path, *_query, *_fragment, *_user; NSNumber *_port; }
+@implementation NSURL { NSString *_string; NSString *_scheme, *_host, *_path, *_query, *_fragment, *_user; NSNumber *_port;
+                        NSString *_relative; NSURL *_base; }     /* a URL made relative to a base keeps both, like iOS */
 + (BOOL)supportsSecureCoding { return YES; }
 - (void)encodeWithCoder:(NSCoder *)c { isim_encode_builtin(self, c, [NSURL class]); }    /* NS.base, NS.relative */
 - (instancetype)initWithCoder:(NSCoder *)c {
     NSURL *base = [c decodeObjectOfClass:[NSURL class] forKey:@"NS.base"];
     NSString *rel = [c decodeObjectOfClass:[NSString class] forKey:@"NS.relative"];
-    NSURL *u = rel ? [NSURL URLWithString:rel relativeToURL:base] : nil;     /* isim keeps URLs absolute */
-    return u ? [self initWithString:u.absoluteString] : nil;
+    NSURL *u = rel ? [NSURL URLWithString:rel relativeToURL:base] : nil;
+    if (!u || !(self = [self initWithString:u.absoluteString])) return nil;
+    _relative = u->_relative; _base = u->_base;
+    return self;
 }
 + (instancetype)URLWithString:(NSString *)s { return [[self alloc] initWithString:s]; }
 /* removes "." and ".." segments (RFC 3986 5.2.4) */
@@ -79,7 +82,9 @@ static NSString *remove_dot_segments(NSString *path) {
         NSString *dir = ls.location == NSNotFound ? @"/" : [bpath substringToIndex:ls.location + 1];
         result = [NSString stringWithFormat:@"%@%@%@%@", prefix, remove_dot_segments([dir stringByAppendingString:ref->_path]), q ?: @"", frag];
     }
-    return [self URLWithString:result];
+    NSURL *u = [self URLWithString:result];
+    if (u) { u->_relative = [s copy]; u->_base = base; }      /* relativeString "../c", baseURL, absoluteString resolved */
+    return u;
 }
 + (NSURL *)fileURLWithPath:(NSString *)path { return [[self alloc] initFileURLWithPath:path]; }
 + (NSURL *)fileURLWithPath:(NSString *)path isDirectory:(BOOL)d { return [self fileURLWithPath:d && ![path hasSuffix:@"/"] ? [path stringByAppendingString:@"/"] : path]; }
@@ -98,7 +103,7 @@ static NSString *remove_dot_segments(NSString *path) {
         NSString *scheme = [rest substringToIndex:colon.location];
         BOOL ok = YES;
         for (NSUInteger i = 0; i < scheme.length; i++) { unichar c = [scheme characterAtIndex:i]; if (!(isalnum(c) || c == '+' || c == '-' || c == '.')) ok = NO; }
-        if (ok) { _scheme = scheme.lowercaseString; rest = [rest substringFromIndex:colon.location + 1]; }
+        if (ok) { _scheme = scheme; rest = [rest substringFromIndex:colon.location + 1]; }      /* as written, like iOS ("HTTPS") */
     }
     NSRange hash = [rest rangeOfString:@"#"];
     if (hash.location != NSNotFound) { _fragment = [rest substringFromIndex:hash.location + 1]; rest = [rest substringToIndex:hash.location]; }
@@ -126,9 +131,14 @@ static NSString *remove_dot_segments(NSString *path) {
 - (id)copyWithZone:(NSZone *)z { return self; }
 - (BOOL)isEqual:(id)o { return [o isKindOfClass:[NSURL class]] && [_string isEqualToString:[o absoluteString]]; }
 - (NSUInteger)hash { return _string.hash; }
-- (NSString *)description { return _string; }
+/* a relative URL: "../c -- https://ex.com/a/b/" */
+- (NSString *)description { return _base ? [NSString stringWithFormat:@"%@ -- %@", _relative, _base] : _string; }
 - (NSString *)absoluteString { return _string; }
-- (NSString *)relativeString { return _string; }
+- (NSString *)relativeString { return _relative ?: _string; }
+- (NSURL *)baseURL { return _base; }
+- (NSURL *)absoluteURL { return _base ? [NSURL URLWithString:_string] : self; }
+/* the path of the relative part ("../c"); the resolved path for an absolute URL */
+- (NSString *)relativePath { return _base ? ([NSURL URLWithString:_relative].path ?: @"") : self.path; }
 - (NSString *)scheme { return _scheme; }
 - (NSString *)host { return _host; }
 - (NSNumber *)port { return _port; }
@@ -139,7 +149,7 @@ static NSString *remove_dot_segments(NSString *path) {
 - (NSString *)query { return _query; }
 - (NSString *)fragment { return _fragment; }
 - (NSString *)user { return _user; }
-- (BOOL)isFileURL { return [_scheme isEqualToString:@"file"]; }
+- (BOOL)isFileURL { return _scheme && [_scheme caseInsensitiveCompare:@"file"] == NSOrderedSame; }
 - (NSString *)lastPathComponent { return self.path.lastPathComponent; }
 - (NSString *)pathExtension { return self.path.pathExtension; }
 - (NSURL *)URLByAppendingPathComponent:(NSString *)c {

@@ -135,6 +135,14 @@ FOUNDATION_EXPORT NSURLFileResourceType const NSURLFileResourceTypeUnknown NS_SW
 - (instancetype)initFileURLWithPath:(NSString *)path;
 @property (nullable, readonly, copy) NSString *absoluteString;
 @property (readonly, copy) NSString *relativeString;
+@property (nullable, readonly, copy) NSURL *baseURL;
+@property (nullable, readonly, copy) NSURL *absoluteURL;
+@property (nullable, readonly, copy) NSString *relativePath;
+@property (nullable, readonly, copy) NSString *password;
+@property (nullable, readonly, copy) NSString *resourceSpecifier;
+@property (readonly) BOOL hasDirectoryPath;
+@property (nullable, readonly, copy) NSArray<NSString *> *pathComponents;
+- (nullable instancetype)initWithString:(NSString *)URLString relativeToURL:(nullable NSURL *)baseURL;
 @property (nullable, readonly, copy) NSString *scheme;
 @property (nullable, readonly, copy) NSString *host;
 @property (nullable, readonly, copy) NSNumber *port;

@@ -631,10 +631,7 @@ NSStringEncodingDetectionOptionsKey const NSStringEncodingDetectionSuggestedEnco
 @end
 
 @implementation NSURL (IsimMore)
-- (NSURL *)absoluteURL { return self; }
-- (NSURL *)baseURL { return nil; }
 - (NSString *)password { return [NSURLComponents componentsWithURL:self resolvingAgainstBaseURL:NO].password; }
-- (NSString *)relativePath { return self.path; }
 - (NSString *)resourceSpecifier { NSString *s = self.absoluteString; NSRange r = [s rangeOfString:@":"]; return r.location == NSNotFound ? s : [s substringFromIndex:r.location + 1]; }
 - (NSArray<NSString *> *)pathComponents { return self.path.pathComponents; }
 - (const char *)fileSystemRepresentation { return self.path.fileSystemRepresentation; }

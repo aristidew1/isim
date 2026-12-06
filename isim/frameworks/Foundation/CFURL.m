@@ -4,12 +4,8 @@
 #import <CoreFoundation/CoreFoundation.h>
 #include <dlfcn.h>
 
-/* NSURL's own (Additions.m, not in isim's header; isim resolves a relative URL when it is made, so it has no base) */
+/* NSURL's own (Additions.m, not in isim's header) */
 @interface NSURL (IsimCFURL)
-@property (readonly, copy) NSURL *absoluteURL;
-@property (readonly, copy) NSURL *baseURL;
-@property (readonly, copy) NSString *password, *relativePath, *resourceSpecifier;
-@property (readonly) BOOL hasDirectoryPath;
 @property (readonly, copy) NSURL *URLByDeletingLastPathComponent, *URLByDeletingPathExtension;
 - (BOOL)checkResourceIsReachableAndReturnError:(NSError **)error;
 @end
@@ -67,7 +63,7 @@ CFDataRef CFURLCreateData(CFAllocatorRef a, CFURLRef url, CFStringEncoding encod
 }
 CFURLRef CFURLCopyAbsoluteURL(CFURLRef url) { return ret_url(URL(url).absoluteURL); }
 CFStringRef CFURLGetString(CFURLRef url) { return (__bridge CFStringRef)URL(url).relativeString; }
-CFURLRef CFURLGetBaseURL(CFURLRef url) { return (__bridge CFURLRef)URL(url).baseURL; }      /* adapted: always NULL */
+CFURLRef CFURLGetBaseURL(CFURLRef url) { return (__bridge CFURLRef)URL(url).baseURL; }
 /* a URL decomposes when it follows RFC 1808's generic syntax: no scheme, or a scheme followed by "//" or "/" */
 Boolean CFURLCanBeDecomposed(CFURLRef url) {
     NSURL *u = URL(url).absoluteURL;

@@ -361,7 +361,7 @@ public struct URL: Hashable, @unchecked Sendable, CustomStringConvertible {
   public var lastPathComponent: String { _ns.lastPathComponent ?? "" }
   public var pathExtension: String { _ns.pathExtension ?? "" }
   public func appendingPathComponent(_ c: String) -> URL { _ns.appendingPathComponent(c)! }
-  public var description: String { absoluteString }
+  public var description: String { _ns.description }      // "../c -- https://ex.com/a/b/" for a relative URL
   public static func == (a: URL, b: URL) -> Bool { a.absoluteString == b.absoluteString }
   public func hash(into h: inout Hasher) { h.combine(absoluteString) }
 }
