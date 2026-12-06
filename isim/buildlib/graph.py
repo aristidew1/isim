@@ -307,6 +307,7 @@ SWIFT_FRAMEWORKS = [
 GUEST_CFLAGS = ["-target", f"x86_64-apple-ios{MINOS}-simulator", "-nostdlibinc", "-isystem", f"{SDK}/usr/include",
                 "-iframework", FW, "-O1", "-g", f"-fobjc-runtime=ios-{MINOS}", "-Wall", "-Wno-unused-parameter",
                 "-Wno-objc-designated-initializers", "-Wno-missing-noescape", "-Wno-mismatched-parameter-types",
+                "-Wno-objc-protocol-method-implementation",
                 "-fno-stack-protector", *C_WERROR]
 
 
