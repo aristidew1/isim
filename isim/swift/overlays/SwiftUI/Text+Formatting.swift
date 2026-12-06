@@ -588,7 +588,7 @@ final class _RichTextNode: _Node {
                 let p = pieces[pi], r = runs[p.run]
                 let lh = lineHeight(r)
                 let top = y + (asc - r.font.ascender) - r.baseline
-                placed.append(Placed(run: p.run, text: p.text, frame: CGRect(x: x, y: top, width: ceil(p.width), height: lh), start: p.start))
+                placed.append(Placed(run: p.run, text: p.text, frame: CGRect(x: x, y: top, width: _ceilPixels(p.width), height: _ceilPixels(lh)), start: p.start))
                 x += p.width + (k == line.count - 1 ? 0 : p.trailingSpace)
             }
             placedLines.append(PlacedLine(pieces: first..<placed.count, baseline: y + asc, ascent: asc, descent: desc))
