@@ -38,6 +38,19 @@ func descriptionChecks() {
     check(String(describing: Locale(identifier: "fr_FR")) == "fr_FR (fixed fr_FR)", "Locale description")
 }
 
+/// String case, encodings, folding, transforms and Finder order as on iOS 18.6 (ProbeKit reference)
+func stringBehaviourChecks() {
+    check("hello wORLD".capitalized == "Hello World" && "ǆ".capitalized == "ǅ" && "ﬁ".uppercased() == "FI", "String.capitalized titlecases words")
+    check("Grüße €".data(using: .windowsCP1252)?.count == 7 && String(data: Data([0x80]), encoding: .windowsCP1252) == "€",
+          "String.Encoding.windowsCP1252 (0x80 is the euro sign)")
+    check(String.Encoding.utf8.description == "Unicode (UTF-8)" && String(data: "a€".data(using: .utf32BigEndian)!, encoding: .utf32BigEndian) == "a€",
+          "String.Encoding names, UTF-32")
+    check("Ｆｕｌｌ".folding(options: .widthInsensitive, locale: nil) == "Full", "folding(options: .widthInsensitive)")
+    check("Hello".applyingTransform(.latinToKatakana, reverse: false) == "ヘッロ", "applyingTransform(.latinToKatakana) (ICU)")
+    check(["file10", "file2", "File1", "file1", "file1.txt"].sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+          == ["file1", "File1", "file1.txt", "file2", "file10"], "localizedStandardCompare: lowercase first among equals")
+}
+
 /// CoreFoundation from Swift (CFURL, CFLocale, CFPreferences: managed like Apple's) and String.applyingTransform
 /// Swift collection literals for Foundation classes (Apple's overlay: NSArray / NSOrderedSet ExpressibleByArrayLiteral,
 /// NSDictionary ExpressibleByDictionaryLiteral) and ListFormatter's Swift name, string(from:)
@@ -1127,6 +1140,7 @@ func lockingChecks() {
         urlProtocolChecks()
         errorTextChecks()
         descriptionChecks()
+        stringBehaviourChecks()
         print("swift foundation test: \(checks - failures)/\(checks) passed")
         exit(Int32(failures))
     }

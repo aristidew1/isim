@@ -234,7 +234,20 @@ extension String {
         public static let utf16BigEndian = Encoding(rawValue: 0x90000100)
         public static let utf16LittleEndian = Encoding(rawValue: 0x94000100)
         public static let utf32 = Encoding(rawValue: 0x8c000100)
-        public var description: String { "String.Encoding(\(rawValue))" }
+        public static let utf32BigEndian = Encoding(rawValue: 0x98000100)
+        public static let utf32LittleEndian = Encoding(rawValue: 0x9c000100)
+        public static let japaneseEUC = Encoding(rawValue: 3)
+        public static let symbol = Encoding(rawValue: 6)
+        public static let shiftJIS = Encoding(rawValue: 8)
+        public static let isoLatin2 = Encoding(rawValue: 9)
+        public static let windowsCP1251 = Encoding(rawValue: 11)
+        public static let windowsCP1253 = Encoding(rawValue: 13)
+        public static let windowsCP1254 = Encoding(rawValue: 14)
+        public static let windowsCP1250 = Encoding(rawValue: 15)
+        public static let iso2022JP = Encoding(rawValue: 21)
+        public static let macOSRoman = Encoding(rawValue: 30)
+        /// The encoding's name, like iOS: "Unicode (UTF-8)"
+        public var description: String { NSString.localizedName(ofStringEncoding: rawValue) }
     }
 
     public init?(data: Data, encoding: Encoding) {
@@ -245,8 +258,11 @@ extension String {
         case .ascii, .nonLossyASCII:
             guard data.bytes.allSatisfy({ $0 < 0x80 }) else { return nil }
             self = String(decoding: data.bytes, as: UTF8.self)
-        case .isoLatin1, .windowsCP1252:
+        case .isoLatin1:
             self = String(String.UnicodeScalarView(data.bytes.map { Unicode.Scalar($0) }))
+        case .windowsCP1252, .macOSRoman:               // NSString's tables (0x80 is "€" in Windows Latin 1)
+            guard let s = NSString(data: data, encoding: encoding.rawValue) else { return nil }
+            self = s as String
         case .utf16, .utf16LittleEndian, .utf16BigEndian:
             var b = data.bytes[...]
             var big = encoding == .utf16BigEndian
@@ -259,6 +275,22 @@ extension String {
             var i = b.startIndex
             while i < b.endIndex { let x = UInt16(b[i]), y = UInt16(b[i + 1]); units.append(big ? x << 8 | y : y << 8 | x); i += 2 }
             self = String(decoding: units, as: UTF16.self)
+        case .utf32, .utf32LittleEndian, .utf32BigEndian:
+            var b = data.bytes[...]
+            var big = encoding == .utf32BigEndian
+            if encoding == .utf32, b.count >= 4 {
+                if b.prefix(4).elementsEqual([0x00, 0x00, 0xFE, 0xFF]) { big = true; b = b.dropFirst(4) }
+                else if b.prefix(4).elementsEqual([0xFF, 0xFE, 0x00, 0x00]) { b = b.dropFirst(4) }
+            }
+            guard b.count % 4 == 0 else { return nil }
+            var scalars = String.UnicodeScalarView()
+            var i = b.startIndex
+            while i < b.endIndex {
+                let q = b[i..<i + 4].map { UInt32($0) }
+                guard let u = Unicode.Scalar(big ? q[0] << 24 | q[1] << 16 | q[2] << 8 | q[3] : q[3] << 24 | q[2] << 16 | q[1] << 8 | q[0]) else { return nil }
+                scalars.append(u); i += 4
+            }
+            self = String(scalars)
         default:
             return nil
         }
@@ -272,15 +304,26 @@ extension String {
             var out = [UInt8]()
             for s in unicodeScalars { if s.value < 0x80 { out.append(UInt8(s.value)) } else if allowLossyConversion { out.append(UInt8(ascii: "?")) } else { return nil } }
             return Data(out)
-        case .isoLatin1, .windowsCP1252:
+        case .isoLatin1:
             var out = [UInt8]()
             for s in unicodeScalars { if s.value < 0x100 { out.append(UInt8(s.value)) } else if allowLossyConversion { out.append(UInt8(ascii: "?")) } else { return nil } }
             return Data(out)
+        case .windowsCP1252, .macOSRoman:               // NSString's tables ("€" is 0x80 in Windows Latin 1)
+            return (self as NSString).data(using: encoding.rawValue, allowLossyConversion: allowLossyConversion)
         case .utf16, .utf16LittleEndian, .utf16BigEndian:
             var out = [UInt8]()
             let big = encoding == .utf16BigEndian
             if encoding == .utf16 { out += [0xFF, 0xFE] }
             for u in utf16 { if big { out += [UInt8(u >> 8), UInt8(u & 0xFF)] } else { out += [UInt8(u & 0xFF), UInt8(u >> 8)] } }
+            return Data(out)
+        case .utf32, .utf32LittleEndian, .utf32BigEndian:      // .utf32: a byte-order mark, then little-endian
+            var out = [UInt8]()
+            let big = encoding == .utf32BigEndian
+            if encoding == .utf32 { out += [0xFF, 0xFE, 0x00, 0x00] }
+            for u in unicodeScalars.map(\.value) {
+                let b = [UInt8(u >> 24), UInt8(u >> 16 & 0xFF), UInt8(u >> 8 & 0xFF), UInt8(u & 0xFF)]
+                out += big ? b : b.reversed()
+            }
             return Data(out)
         default: return nil
         }

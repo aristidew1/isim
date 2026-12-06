@@ -131,9 +131,22 @@ extension String {
   public func lowercased(with locale: Locale?) -> String { _localeCase(self, locale, upper: false) }
   public func capitalized(with locale: Locale?) -> String {
     if let locale, Calendar._icuAvailable { return (self as NSString).capitalized(with: locale) }
-    var out = "", start = true
-    for ch in self { out += start ? _localeCase(String(ch), locale, upper: true) : String(ch); start = ch.isWhitespace }
-    return out
+    // CoreFoundation's rule (CFStringCapitalize): a cased letter is titlecased ("ǆ" -> "ǅ", "ﬁ" -> "Fi") unless the
+    // previous character is a cased letter, then lowercased; case-ignorable characters (apostrophes, periods,
+    // combining marks) keep the state, anything else starts a new word: "hello wORLD" -> "Hello World",
+    // "1st" -> "1St", "it's" -> "It's".
+    var out = String.UnicodeScalarView(), lastCased = false
+    for u in unicodeScalars {
+      let p = u.properties
+      if p.isCased {
+        out.append(contentsOf: (lastCased ? p.lowercaseMapping : p.titlecaseMapping).unicodeScalars)
+        lastCased = true
+      } else {
+        out.append(u)
+        if !p.isCaseIgnorable { lastCased = false }
+      }
+    }
+    return String(out)
   }
   public var capitalized: String { capitalized(with: nil) }
   public init(format: String, _ arguments: CVarArg...) { self.init(format: format, arguments: arguments) }
@@ -153,7 +166,7 @@ extension StringProtocol {
   public func replacingOccurrences<T: StringProtocol, R: StringProtocol>(of target: T, with replacement: R) -> String {
     String(self)._bridgeToObjectiveC().replacingOccurrences(of: String(target), with: String(replacement))
   }
-  public var capitalized: String { String(self)._bridgeToObjectiveC().capitalized }
+  public var capitalized: String { String(self).capitalized }
 }
 
 // MARK: subscripts Apple's overlay adds to Foundation collections

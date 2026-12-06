@@ -104,6 +104,7 @@ extension StringProtocol {
     }
     public func folding(options: String.CompareOptions = [], locale: Locale?) -> String {
         var s = String(self)
+        if options.contains(.widthInsensitive) { s = (s as NSString).folding(options: .widthInsensitive, locale: nil) }   // "Ｆｕｌｌ" -> "Full"
         if options.contains(.caseInsensitive) { s = s.lowercased() }
         if options.contains(.diacriticInsensitive) {
             s = String(String.UnicodeScalarView(s.decomposedStringWithCanonicalMapping.unicodeScalars.filter { !(0x300...0x36F).contains($0.value) }))
