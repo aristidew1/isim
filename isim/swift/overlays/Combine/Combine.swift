@@ -906,6 +906,10 @@ public protocol Scheduler<SchedulerTimeType> {
     var minimumTolerance: SchedulerTimeType.Stride { get }
     func schedule(options: SchedulerOptions?, _ action: @escaping () -> Void)
     func schedule(after date: SchedulerTimeType, tolerance: SchedulerTimeType.Stride, options: SchedulerOptions?, _ action: @escaping () -> Void)
+    /// Performs the action at some time after the specified date, at the specified frequency, until cancelled (a default
+    /// built from one-shot schedules is in Operators.swift, for schedulers made before isim had this requirement).
+    func schedule(after date: SchedulerTimeType, interval: SchedulerTimeType.Stride, tolerance: SchedulerTimeType.Stride,
+                  options: SchedulerOptions?, _ action: @escaping () -> Void) -> any Cancellable
 }
 extension Scheduler {
     public func schedule(_ action: @escaping () -> Void) { schedule(options: nil, action) }
@@ -941,6 +945,12 @@ public struct ImmediateScheduler: Scheduler {
     public var minimumTolerance: SchedulerTimeType.Stride { 0 }
     public func schedule(options: Never?, _ action: @escaping () -> Void) { action() }
     public func schedule(after date: SchedulerTimeType, tolerance: SchedulerTimeType.Stride, options: Never?, _ action: @escaping () -> Void) { action() }
+    /// runs the action once, now (the scheduler has no notion of time)
+    public func schedule(after date: SchedulerTimeType, interval: SchedulerTimeType.Stride, tolerance: SchedulerTimeType.Stride,
+                         options: Never?, _ action: @escaping () -> Void) -> any Cancellable {
+        action()
+        return AnyCancellable {}
+    }
 }
 
 // MARK: - ObservableObject and @Published

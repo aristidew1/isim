@@ -38,6 +38,7 @@ extension ModifiedContent: View, _PrimitiveView where Content: View, Modifier: V
     func _makeNode(_ ctx: _Context) -> _Node {
         let c = content
         if let g = modifier as? any GeometryEffect { _attach(modifier, ctx); return _geometryEffectNode(g, c, ctx) }
+        if let e = modifier as? any EnvironmentalModifier { _attach(modifier, ctx); return _environmentalModifierNode(e, c, ctx) }
         let inner = _ViewModifier_Content<Modifier>(make: { cctx in _resolve(c, cctx.child("content")) })
         _attach(modifier, ctx)
         return _resolve(modifier.body(content: inner), ctx.child("m"))

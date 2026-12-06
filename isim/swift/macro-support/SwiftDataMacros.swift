@@ -8,7 +8,8 @@
 //   compiler gives macro-made init accessors no implicit `= nil`, so optionals would have to be set in every
 //   initializer; a property an initializer leaves unset is found when it is read;
 // - `#Unique<T>(...)` / `#Index<T>(...)`: the model's uniqueness constraints and indexes as static key paths;
-// - `@ModelActor` on an actor: its model executor, container and `init(modelContainer:)`.
+// - `@ModelActor` on an actor: its model executor, container and `init(modelContainer:)`;
+// - `@Query(...)` on `var items: [Item]`: a getter over the `_items` peer, `Query<Item, [Item]>(...)`.
 import SwiftCompilerPlugin
 import SwiftSyntax
 import SwiftSyntaxBuilder
@@ -198,6 +199,42 @@ public struct ModelActorMacro: MemberMacro, ExtensionMacro {
     }
 }
 
+/// `@Query(...)` on `var name: [Model]` (Apple's attached macro, which is why `@Query var items: [Item]` needs no
+/// generic arguments although `Query<Element, Result>` has two): the property becomes a getter over a `_name` peer, a
+/// `Query<Model, [Model]>` made with the attribute's arguments.
+public struct QueryMacro: AccessorMacro, PeerMacro {
+    /// (name, declared type, element type) of the property the macro is attached to
+    static func property(_ declaration: some DeclSyntaxProtocol) throws -> (String, TypeSyntax, String) {
+        guard let v = declaration.as(VariableDeclSyntax.self), v.bindingSpecifier.tokenKind == .keyword(.var),
+              v.bindings.count == 1, let b = v.bindings.first, let id = b.pattern.as(IdentifierPatternSyntax.self),
+              let type = b.typeAnnotation?.type, b.initializer == nil, b.accessorBlock == nil else {
+            throw SwiftDataMessage(description: "@Query applies to a stored property with a type and no initial value: @Query var items: [Item]")
+        }
+        var element: String?
+        if let a = type.as(ArrayTypeSyntax.self) {
+            element = a.element.trimmedDescription
+        } else if let g = type.as(IdentifierTypeSyntax.self), g.name.text == "Array",
+                  let args = g.genericArgumentClause?.arguments, args.count == 1, let first = args.first {
+            element = first.argument.trimmedDescription
+        }
+        guard let element else { throw SwiftDataMessage(description: "@Query's property is an array of models: [Item]") }
+        return (id.identifier.text, type.trimmed, element)
+    }
+    public static func expansion(of node: AttributeSyntax, providingAccessorsOf declaration: some DeclSyntaxProtocol,
+                                 in context: some MacroExpansionContext) throws -> [AccessorDeclSyntax] {
+        let (name, _, _) = try property(declaration)
+        return ["get { _\(raw: name).wrappedValue }"]
+    }
+    public static func expansion(of node: AttributeSyntax, providingPeersOf declaration: some DeclSyntaxProtocol,
+                                 in context: some MacroExpansionContext) throws -> [DeclSyntax] {
+        let (name, type, element) = try property(declaration)
+        var arguments = ""
+        if case .argumentList(let list) = node.arguments { arguments = list.trimmedDescription }
+        return ["private var _\(raw: name): SwiftData.Query<\(raw: element), \(type)> = SwiftData.Query(\(raw: arguments))"]
+    }
+}
+
 @main struct SwiftDataMacrosPlugin: CompilerPlugin {
-    let providingMacros: [Macro.Type] = [ModelMacro.self, PersistedPropertyMacro.self, NoOpPropertyMacro.self, UniqueMacro.self, IndexMacro.self, ModelActorMacro.self]
+    let providingMacros: [Macro.Type] = [ModelMacro.self, PersistedPropertyMacro.self, NoOpPropertyMacro.self, UniqueMacro.self, IndexMacro.self,
+                                         ModelActorMacro.self, QueryMacro.self]
 }

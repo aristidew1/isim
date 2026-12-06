@@ -11,7 +11,7 @@ struct NotThrown: Error {}
         do {
             if Int.random(in: 0..<2) == 5 { throw NotThrown() }
             if mode == "raise" {
-                NSException(name: NSInvalidArgumentException, reason: "raised from Swift", userInfo: nil).raise()
+                NSException(name: .invalidArgumentException, reason: "raised from Swift", userInfo: nil).raise()
             } else {
                 let array = [1, 2] as NSArray
                 print("got \(array.object(at: 5))")

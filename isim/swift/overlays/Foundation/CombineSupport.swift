@@ -1,49 +1,7 @@
 // isim Foundation: the Combine schedulers and publishers that Foundation provides on Apple platforms
-// (DispatchQueue and RunLoop as Schedulers, Timer.publish, NotificationCenter.publisher).
+// (RunLoop and OperationQueue as Schedulers, Timer.publish, NotificationCenter.publisher). DispatchQueue's scheduler
+// is in Dispatch, as on Apple's SDK (Dispatch/Schedulers.swift).
 @_exported import Combine
-
-extension DispatchQueue: Scheduler {
-    public struct SchedulerTimeType: Strideable, Hashable {
-        public var dispatchTime: DispatchTime
-        public init(_ time: DispatchTime) { dispatchTime = time }
-        public func distance(to other: SchedulerTimeType) -> Stride {
-            Stride(Int(other.dispatchTime.uptimeNanoseconds) - Int(dispatchTime.uptimeNanoseconds))
-        }
-        public func advanced(by n: Stride) -> SchedulerTimeType {
-            SchedulerTimeType(DispatchTime(uptimeNanoseconds: UInt64(max(0, Int(dispatchTime.uptimeNanoseconds) + n.magnitude))))
-        }
-        public static func == (a: SchedulerTimeType, b: SchedulerTimeType) -> Bool { a.dispatchTime.uptimeNanoseconds == b.dispatchTime.uptimeNanoseconds }
-        public func hash(into h: inout Hasher) { h.combine(dispatchTime.uptimeNanoseconds) }
-        public struct Stride: SchedulerTimeIntervalConvertible, Comparable, SignedNumeric, ExpressibleByIntegerLiteral, ExpressibleByFloatLiteral, Hashable {
-            /// nanoseconds
-            public var magnitude: Int
-            public init(_ ns: Int) { magnitude = ns }
-            public init(integerLiteral s: Int) { magnitude = s * 1_000_000_000 }
-            public init(floatLiteral s: Double) { magnitude = Int(s * 1e9) }
-            public init?<T: BinaryInteger>(exactly s: T) { magnitude = Int(s) * 1_000_000_000 }
-            public var timeInterval: Double { Double(magnitude) / 1e9 }
-            public static func seconds(_ s: Int) -> Stride { Stride(s * 1_000_000_000) }
-            public static func seconds(_ s: Double) -> Stride { Stride(Int(s * 1e9)) }
-            public static func milliseconds(_ ms: Int) -> Stride { Stride(ms * 1_000_000) }
-            public static func microseconds(_ us: Int) -> Stride { Stride(us * 1_000) }
-            public static func nanoseconds(_ ns: Int) -> Stride { Stride(ns) }
-            public static func < (a: Stride, b: Stride) -> Bool { a.magnitude < b.magnitude }
-            public static func + (a: Stride, b: Stride) -> Stride { Stride(a.magnitude + b.magnitude) }
-            public static func - (a: Stride, b: Stride) -> Stride { Stride(a.magnitude - b.magnitude) }
-            public static func * (a: Stride, b: Stride) -> Stride { Stride(Int(Double(a.magnitude) * b.timeInterval)) }
-            public static func += (a: inout Stride, b: Stride) { a = a + b }
-            public static func -= (a: inout Stride, b: Stride) { a = a - b }
-            public static func *= (a: inout Stride, b: Stride) { a = a * b }
-        }
-    }
-    public struct SchedulerOptions {}
-    public var now: SchedulerTimeType { SchedulerTimeType(DispatchTime.now()) }
-    public var minimumTolerance: SchedulerTimeType.Stride { .nanoseconds(0) }
-    public func schedule(options: SchedulerOptions?, _ action: @escaping () -> Void) { async(execute: action) }
-    public func schedule(after date: SchedulerTimeType, tolerance: SchedulerTimeType.Stride, options: SchedulerOptions?, _ action: @escaping () -> Void) {
-        asyncAfter(deadline: date.dispatchTime, execute: action)
-    }
-}
 
 extension RunLoop: Scheduler {
     public struct SchedulerTimeType: Strideable, Hashable {
@@ -82,6 +40,79 @@ extension RunLoop: Scheduler {
     public func schedule(after date: SchedulerTimeType, tolerance: SchedulerTimeType.Stride, options: SchedulerOptions?, _ action: @escaping () -> Void) {
         nonisolated(unsafe) let action = action
         add(Timer(fire: date.date, interval: 0, repeats: false) { _ in action() }, forMode: .default)
+    }
+    public func schedule(after date: SchedulerTimeType, interval: SchedulerTimeType.Stride, tolerance: SchedulerTimeType.Stride,
+                         options: SchedulerOptions?, _ action: @escaping () -> Void) -> any Cancellable {
+        nonisolated(unsafe) let action = action
+        let timer = Timer(fire: date.date, interval: interval.timeInterval, repeats: true) { _ in action() }
+        timer.tolerance = tolerance.timeInterval
+        add(timer, forMode: .default)
+        return AnyCancellable { timer.invalidate() }
+    }
+}
+
+extension OperationQueue: Scheduler {
+    /// The scheduler time type used by the operation queue.
+    public struct SchedulerTimeType: Strideable, Codable, Hashable, Sendable {
+        /// The date represented by this type.
+        public var date: Date
+        public init(_ date: Date) { self.date = date }
+        public func distance(to other: SchedulerTimeType) -> Stride { Stride(other.date.timeIntervalSince(date)) }
+        public func advanced(by n: Stride) -> SchedulerTimeType { SchedulerTimeType(date.addingTimeInterval(n.timeInterval)) }
+        /// The interval between two times, in seconds.
+        public struct Stride: SchedulerTimeIntervalConvertible, Comparable, SignedNumeric, ExpressibleByFloatLiteral, Codable, Sendable {
+            public typealias FloatLiteralType = TimeInterval
+            public typealias IntegerLiteralType = TimeInterval
+            public typealias Magnitude = TimeInterval
+            /// The value of this time interval in seconds.
+            public var magnitude: TimeInterval
+            /// The value of this time interval in seconds.
+            public var timeInterval: TimeInterval { magnitude }
+            public init(integerLiteral value: TimeInterval) { magnitude = value }
+            public init(floatLiteral value: TimeInterval) { magnitude = value }
+            public init(_ timeInterval: TimeInterval) { magnitude = timeInterval }
+            public init?<T: BinaryInteger>(exactly source: T) {
+                guard let value = TimeInterval(exactly: source) else { return nil }
+                magnitude = value
+            }
+            public static func seconds(_ s: Int) -> Stride { Stride(TimeInterval(s)) }
+            public static func seconds(_ s: Double) -> Stride { Stride(s) }
+            public static func milliseconds(_ ms: Int) -> Stride { Stride(TimeInterval(ms) / 1e3) }
+            public static func microseconds(_ us: Int) -> Stride { Stride(TimeInterval(us) / 1e6) }
+            public static func nanoseconds(_ ns: Int) -> Stride { Stride(TimeInterval(ns) / 1e9) }
+            public static func < (a: Stride, b: Stride) -> Bool { a.magnitude < b.magnitude }
+            public static func + (a: Stride, b: Stride) -> Stride { Stride(a.magnitude + b.magnitude) }
+            public static func - (a: Stride, b: Stride) -> Stride { Stride(a.magnitude - b.magnitude) }
+            public static func * (a: Stride, b: Stride) -> Stride { Stride(a.magnitude * b.magnitude) }
+            public static func += (a: inout Stride, b: Stride) { a = a + b }
+            public static func -= (a: inout Stride, b: Stride) { a = a - b }
+            public static func *= (a: inout Stride, b: Stride) { a = a * b }
+        }
+    }
+    /// Options that affect the operation of the operation queue scheduler.
+    public struct SchedulerOptions: Sendable {}
+    public var now: SchedulerTimeType { SchedulerTimeType(Date()) }
+    public var minimumTolerance: SchedulerTimeType.Stride { .nanoseconds(0) }
+    public func schedule(options: SchedulerOptions?, _ action: @escaping () -> Void) {
+        nonisolated(unsafe) let action = action
+        addOperation { action() }
+    }
+    /// The action is added to the queue when the date comes (a dispatch timer, as Foundation's scheduler does).
+    public func schedule(after date: SchedulerTimeType, tolerance: SchedulerTimeType.Stride, options: SchedulerOptions?, _ action: @escaping () -> Void) {
+        nonisolated(unsafe) let action = action
+        nonisolated(unsafe) let queue = self
+        DispatchQueue.global().asyncAfter(deadline: .now() + max(0, date.date.timeIntervalSinceNow)) { queue.addOperation { action() } }
+    }
+    public func schedule(after date: SchedulerTimeType, interval: SchedulerTimeType.Stride, tolerance: SchedulerTimeType.Stride,
+                         options: SchedulerOptions?, _ action: @escaping () -> Void) -> any Cancellable {
+        nonisolated(unsafe) let action = action
+        nonisolated(unsafe) let queue = self
+        let timer = DispatchSource.makeTimerSource(queue: .global())
+        timer.setEventHandler { queue.addOperation { action() } }
+        timer.schedule(deadline: .now() + max(0, date.date.timeIntervalSinceNow), repeating: interval.timeInterval,
+                       leeway: .nanoseconds(Int(tolerance.timeInterval * 1e9)))
+        timer.resume()
+        return AnyCancellable { timer.cancel() }
     }
 }
 
