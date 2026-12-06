@@ -503,7 +503,7 @@ static void thread_obj_release(void *p) { NSThread *t = (__bridge_transfer NSThr
 - (BOOL)isMainThread { return self == main_thread_obj; }
 + (NSThread *)mainThread {
     static dispatch_once_t o;
-    dispatch_once(&o, ^{ main_thread_obj = [NSThread new]; main_thread_obj.name = @"main"; main_thread_obj->_executing = YES; main_thread_obj->_started = YES; });
+    dispatch_once(&o, ^{ main_thread_obj = [NSThread new]; main_thread_obj.name = @""; main_thread_obj->_executing = YES; main_thread_obj->_started = YES; });
     return main_thread_obj;
 }
 + (NSThread *)currentThread {
@@ -512,8 +512,12 @@ static void thread_obj_release(void *p) { NSThread *t = (__bridge_transfer NSThr
     if (!t) { t = [NSThread new]; t->_executing = YES; t->_started = YES; t->_pthread = pthread_self(); pthread_setspecific(thread_key, (__bridge_retained void *)t); }
     return t;
 }
+/* iOS: the main thread's name is "" (Thread.main.name), its description says "name = main"; an unnamed thread's
+ * says "name = (null)" */
 - (NSString *)description {
-    return [NSString stringWithFormat:@"<NSThread: %p>{number = %lu, name = %@}", self, self == main_thread_obj ? 1UL : (unsigned long)(((uintptr_t)self >> 4) & 0xffff), self.name ?: @"(null)"];
+    NSString *name = self == main_thread_obj && !self.name.length ? @"main" : self.name ?: @"(null)";
+    return [NSString stringWithFormat:@"<%@: %p>{number = %lu, name = %@}", self == main_thread_obj ? @"_NSMainThread" : NSStringFromClass([self class]), self,
+                                      self == main_thread_obj ? 1UL : (unsigned long)(((uintptr_t)self >> 4) & 0xffff), name];
 }
 /* the thread's run loop: NSRunLoop.currentRunLoop on that thread (created here when another thread asks first) */
 - (NSRunLoop *)_isim_runLoop {

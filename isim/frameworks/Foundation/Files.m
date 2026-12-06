@@ -320,6 +320,8 @@ static NSDate *date_of(struct timespec t) { return [NSDate dateWithTimeIntervalS
     if (isim_account_name(1, st.st_gid, name, sizeof name)) a[NSFileGroupOwnerAccountName] = @(name);
     if ((st.st_mode & S_IFMT) == S_IFCHR || (st.st_mode & S_IFMT) == S_IFBLK) a[NSFileDeviceIdentifier] = @((int)st.st_rdev);
     a[NSFileExtensionHidden] = @NO;
+    a[NSFileImmutable] = @((st.st_flags & (UF_IMMUTABLE | SF_IMMUTABLE)) != 0);       /* iOS always reports both flags */
+    a[NSFileAppendOnly] = @((st.st_flags & (UF_APPEND | SF_APPEND)) != 0);
     return [a copy];
 }
 /* applies what Linux can: permissions, owner and group (by id or name), modification date. The creation date, data

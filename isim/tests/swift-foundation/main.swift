@@ -83,6 +83,16 @@ func valueBehaviourChecks() {
           == "aGVsbG8gd29ybGQsIHRoaXMgaXMgYSBsb25nIHN0cmluZyB0aGF0IHdpbGwgd3Jh\r\ncCBhcm91bmQgdGhlIGxpbmU=", "base64EncodedString(options: .lineLength64Characters)")
 }
 
+/// The main thread and file attributes as on iOS 18.6 (ProbeKit reference)
+func systemBehaviourChecks() {
+    check(Thread.main.name == "" && Thread.main.description.contains("name = main"), "main thread name \"\", description \"main\"")
+    let f = FileManager.default.temporaryDirectory.appendingPathComponent("parity-attrs.txt")
+    try? Data("12345".utf8).write(to: f)
+    let attrs = (try? FileManager.default.attributesOfItem(atPath: f.path)) ?? [:]
+    check(attrs[.immutable] as? Bool == false && attrs[.appendOnly] as? Bool == false, "file attributes include NSFileImmutable / NSFileAppendOnly")
+    try? FileManager.default.removeItem(at: f)
+}
+
 /// CoreFoundation from Swift (CFURL, CFLocale, CFPreferences: managed like Apple's) and String.applyingTransform
 /// Swift collection literals for Foundation classes (Apple's overlay: NSArray / NSOrderedSet ExpressibleByArrayLiteral,
 /// NSDictionary ExpressibleByDictionaryLiteral) and ListFormatter's Swift name, string(from:)
@@ -1176,6 +1186,7 @@ func lockingChecks() {
         urlBehaviourChecks()
         jsonNumberChecks()
         valueBehaviourChecks()
+        systemBehaviourChecks()
         print("swift foundation test: \(checks - failures)/\(checks) passed")
         exit(Int32(failures))
     }
