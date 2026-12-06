@@ -13,9 +13,17 @@ APP = "dev.isim.samples.HelloCustomIntents"
 
 
 def test_generated_intent_classes():
-    gen = ROOT / "out/projects/HelloCustomIntents/obj/HelloCustomIntents/DerivedSources/IntentDefinitionGenerated/Intents.swift"
-    swift = gen.read_text()
-    assert "public class OrderSoupIntent: INIntent" in swift and "@NSManaged public var soup: Soup?" in swift
+    # Xcode's layout: DerivedSources/IntentDefinitionGenerated/<definition>/<generated class>.swift, one file per intent
+    # (the intent, its handling protocol, response code and response), per custom type and per enum
+    gen = ROOT / "out/projects/HelloCustomIntents/obj/HelloCustomIntents/DerivedSources/IntentDefinitionGenerated/Intents"
+    assert sorted(p.name for p in gen.glob("*.swift")) == ["OrderSoupIntent.swift", "Soup.swift", "SoupSize.swift"]
+    intent, soup, size = ((gen / f).read_text() for f in ("OrderSoupIntent.swift", "Soup.swift", "SoupSize.swift"))
+    assert "public class Soup: INObject" in soup and "public class SoupResolutionResult" in soup
+    assert "@objc public enum SoupSize: Int" in size and "public class SoupSizeResolutionResult" in size
+    assert "class Soup:" not in intent and "enum SoupSize:" not in intent
+    assert "public protocol OrderSoupIntentHandling" in intent and "public class OrderSoupIntentResponse: INIntentResponse" in intent
+    swift = intent + soup + size
+    assert "public class OrderSoupIntent: INIntent" in intent and "@NSManaged public var soup: Soup?" in intent
     assert "@objc(resolveSoupForOrderSoup:withCompletion:)" in swift and "@objc(handleOrderSoup:completion:)" in swift
     assert "public static func soldOut(soup: Soup) -> OrderSoupIntentResponse" in swift
     assert "case soldOut = 100" in swift and "@objc public enum SoupSize: Int" in swift
