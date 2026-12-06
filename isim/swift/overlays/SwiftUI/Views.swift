@@ -384,7 +384,8 @@ public struct Text: View, Equatable, _PrimitiveView {
     @_disfavoredOverload public init<S: StringProtocol>(_ content: S) { storage = .verbatim(String(content)) }
     public init(_ key: LocalizedStringKey, tableName: String? = nil, bundle: Bundle? = nil, comment: StaticString? = nil) { storage = .localized(key, bundle, tableName) }
     /// A localized string resource: its key in its table and bundle, resolved like String(localized:).
-    public init(_ resource: LocalizedStringResource) { storage = .resource(resource) }
+    /// (not preferred: `Text("literal")` is a LocalizedStringKey text, as on iOS, also where iOS 16 is not available)
+    @_disfavoredOverload public init(_ resource: LocalizedStringResource) { storage = .resource(resource) }
     public static func == (a: Text, b: Text) -> Bool { a.storage == b.storage && a.font == b.font && a.color == b.color }
     var string: String { _plain }
     public func font(_ f: Font?) -> Text { var t = self; t.font = f; return t }
