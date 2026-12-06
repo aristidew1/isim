@@ -152,7 +152,8 @@ public protocol ContiguousBytes {
 extension Array: ContiguousBytes where Element == UInt8 {}
 
 public let NSCocoaErrorDomain = "NSCocoaErrorDomain"
-public let NSFilePathErrorKey = "NSFilePath"
+// NSFilePathErrorKey is Foundation's Objective-C constant (NSError.h); apps built with isim 0.36 or earlier call this getter
+@_silgen_name("$s10Foundation18NSFilePathErrorKeySSvg") @usableFromInline func _abi036_NSFilePathErrorKey() -> String { NSFilePathErrorKey }
 func _fileError(_ code: Int, _ path: String, _ message: String) -> NSError {
     NSError(domain: NSCocoaErrorDomain, code: code, userInfo: [NSLocalizedDescriptionKey: message, NSFilePathErrorKey: path])
 }

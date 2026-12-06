@@ -681,7 +681,7 @@ let _invalidComponentID: OSStatus = -3000
             if let values = s["data"] as? [String: Any] {
                 for (k, v) in values { if let a = UInt64(k), let n = v as? NSNumber { parameterTree?.parameter(withAddress: a)?.value = n.floatValue } }
             }
-            if let n = s["name"] as? String { let p = AUAudioUnitPreset(); p.name = n; p.number = (s["preset-number"] as? NSNumber).map { Int($0.intValue) } ?? -1; _currentPreset = p }
+            if let n = s["name"] as? String { let p = AUAudioUnitPreset(); p.name = n; p.number = (s["preset-number"] as? NSNumber).map { $0.intValue } ?? -1; _currentPreset = p }
         }
     }
     @objc open dynamic var fullStateForDocument: [String: Any]? {
@@ -708,7 +708,7 @@ let _invalidComponentID: OSStatus = -3000
         return files.filter { $0.pathExtension == "aupreset" }.compactMap { u in
             guard let d = NSDictionary(contentsOfFile: u.path) as? [String: Any] else { return nil }
             let p = AUAudioUnitPreset(); p.name = d["name"] as? String ?? u.deletingPathExtension().lastPathComponent
-            p.number = (d["preset-number"] as? NSNumber).map { Int($0.intValue) } ?? -1
+            p.number = (d["preset-number"] as? NSNumber).map { $0.intValue } ?? -1
             return p
         }.sorted { $0.number > $1.number }
     }

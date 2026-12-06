@@ -20,7 +20,7 @@ enum _KCValue: Codable, Equatable {
         else if let i = v as? Int { self = .int(i) }
         else if let d = v as? Double { self = d == d.rounded() && abs(d) < 1e15 ? .int(Int(d)) : .double(d) }
         else if let b = v as? Bool { self = .bool(b) }
-        else if let n = v as? NSNumber { self = .int(Int(n.intValue)) }
+        else if let n = v as? NSNumber { self = .int(n.intValue) }
         else { return nil }
     }
     var any: Any {

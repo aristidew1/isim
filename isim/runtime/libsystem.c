@@ -616,6 +616,9 @@ static const struct shim libsystem_table[] = {
     P(lgamma),
     P(lgammaf),
     P(lgammal),
+    P(lgamma_r),     /* the reentrant forms (the sign in *signp): Apple's libm exports them, as glibc does */
+    P(lgammaf_r),
+    P(lgammal_r),
     P(tgamma),
     P(tgammaf),
     P(tgammal),

@@ -126,9 +126,11 @@ FOUNDATION_EXPORT Class _Nullable NSClassFromString(NSString *aClassName);
 FOUNDATION_EXPORT NSString *NSStringFromProtocol(Protocol *proto);
 FOUNDATION_EXPORT Protocol * _Nullable NSProtocolFromString(NSString *namestr);
 FOUNDATION_EXPORT NSString *NSStringFromRange(NSRange range);
+#if !defined(__swift__)   /* Swift: NSCoder.string(for:) in UIKit (UIGeometry.h), as in Apple's SDK */
 FOUNDATION_EXPORT NSString *NSStringFromCGPoint(CGPoint p);
 FOUNDATION_EXPORT NSString *NSStringFromCGSize(CGSize s);
 FOUNDATION_EXPORT NSString *NSStringFromCGRect(CGRect r);
+#endif
 __END_DECLS
 NS_ASSUME_NONNULL_END
 #endif

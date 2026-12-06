@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <pthread.h>
 #include "isim_foundation.h"
+#include "isim_locale.h"
 
 /* ---------------- UTF helpers ---------------- */
 NSUInteger isim_utf16_length(const char *s, NSUInteger n) {
@@ -238,6 +239,7 @@ NSString *isim_format(NSString *fmt, va_list ap) { return isim_format_locale(fmt
 NSString *isim_format_locale(NSString *fmt, va_list ap, id locale) {
     if (locale && ![locale isKindOfClass:[NSLocale class]]) locale = nil;   /* a format-options dictionary: not localized */
     NSUInteger fn; const char *f = [fmt _isim_bytes:&fn];
+    BOOL localized = locale != nil;   /* an NSLocale (isim_format_locale dropped any other object) */
     enum { MAXA = 64 };
     int types[MAXA] = {0}; int nargs = 0, seq = 0;
     /* plural formats: argument types of %#@var@ come from the .stringsdict entry (NSStringFormatValueTypeKey) */
@@ -315,18 +317,28 @@ NSString *isim_format_locale(NSString *fmt, va_list ap, id locale) {
         switch (sp.conv) {
         case '@': {
             id o = (id)v.p;
-            const char *s = o ? [[o description] UTF8String] : "(null)";
+            /* with a locale, an object that describes itself for one does (NSNumber, NSDecimalNumber, NSDate, collections) */
+            NSString *d = localized && [o respondsToSelector:@selector(descriptionWithLocale:)] ? [o descriptionWithLocale:locale] : [o description];
+            const char *s = o ? [d UTF8String] : "(null)";
             if (width < 0 && prec < 0) buf_add(&out, s, strlen(s));
             else { spec[n++] = 's'; spec[n] = 0; w = snprintf(tmp, sizeof tmp, spec, s); buf_add(&out, tmp, w < (int)sizeof tmp ? w : (int)sizeof tmp - 1); }
             break; }
-        case 'd': case 'i': spec[n++] = 'l'; spec[n++] = 'l'; spec[n++] = sp.conv; spec[n] = 0;
-            w = snprintf(tmp, sizeof tmp, spec, sp.lng == -1 ? (long long)(short)v.ll : v.ll); buf_add(&out, tmp, w < (int)sizeof tmp ? w : (int)sizeof tmp - 1); break;
-        case 'u': case 'o': case 'x': case 'X': spec[n++] = 'l'; spec[n++] = 'l'; spec[n++] = sp.conv; spec[n] = 0;
-            w = snprintf(tmp, sizeof tmp, spec, v.ull); buf_add(&out, tmp, w < (int)sizeof tmp ? w : (int)sizeof tmp - 1); break;
-        case 'f': case 'F': case 'e': case 'E': case 'g': case 'G': case 'a': case 'A':
+        case 'd': case 'i': case 'u': case 'f': case 'F': case 'e': case 'E': case 'g': case 'G':
+            if (sp.conv == 'd' || sp.conv == 'i') {
+                spec[n++] = 'l'; spec[n++] = 'l'; spec[n++] = sp.conv; spec[n] = 0;
+                w = snprintf(tmp, sizeof tmp, spec, sp.lng == -1 ? (long long)(short)v.ll : v.ll); buf_add(&out, tmp, w < (int)sizeof tmp ? w : (int)sizeof tmp - 1); break;
+            }
+            if (sp.conv == 'u') {
+                spec[n++] = 'l'; spec[n++] = 'l'; spec[n++] = 'u'; spec[n] = 0;
+                w = snprintf(tmp, sizeof tmp, spec, v.ull); buf_add(&out, tmp, w < (int)sizeof tmp ? w : (int)sizeof tmp - 1); break;
+            }
+            __attribute__((fallthrough));   /* the floating-point conversions */
+        case 'a': case 'A':
             if (sp.lng == 3) { spec[n++] = 'L'; spec[n++] = sp.conv; spec[n] = 0; w = snprintf(tmp, sizeof tmp, spec, v.ld); }
             else { spec[n++] = sp.conv; spec[n] = 0; w = snprintf(tmp, sizeof tmp, spec, v.d); }
             buf_add(&out, tmp, w < (int)sizeof tmp ? w : (int)sizeof tmp - 1); break;
+        case 'o': case 'x': case 'X': spec[n++] = 'l'; spec[n++] = 'l'; spec[n++] = sp.conv; spec[n] = 0;
+            w = snprintf(tmp, sizeof tmp, spec, v.ull); buf_add(&out, tmp, w < (int)sizeof tmp ? w : (int)sizeof tmp - 1); break;
         case 'c': { char c = (char)v.ll; buf_add(&out, &c, 1); break; }
         case 'C': { char e[4]; NSUInteger k = encode_utf8((uint32_t)v.ll, e); buf_add(&out, e, k); break; }
         case 's': {
@@ -432,6 +444,21 @@ NSString *isim_format_locale(NSString *fmt, va_list ap, id locale) {
 - (instancetype)initWithFormat:(NSString *)format, ... {
     va_list ap; va_start(ap, format); id s = [self initWithFormat:format arguments:ap]; va_end(ap); return s;
 }
+- (instancetype)initWithFormat:(NSString *)format locale:(id)locale arguments:(va_list)ap {
+    NSString *s = isim_format_locale(format, ap, locale);
+    if ([self isKindOfClass:[NSMutableString class]]) { [(NSMutableString *)self setString:s]; [s release]; return self; }
+    [self release];
+    return s;
+}
+- (instancetype)initWithFormat:(NSString *)format locale:(id)locale, ... {
+    va_list ap; va_start(ap, locale); id s = [self initWithFormat:format locale:locale arguments:ap]; va_end(ap); return s;
+}
++ (instancetype)localizedStringWithFormat:(NSString *)format, ... {
+    va_list ap; va_start(ap, format);
+    id s = [[self alloc] initWithFormat:format locale:[NSLocale currentLocale] arguments:ap];
+    va_end(ap);
+    return [s autorelease];
+}
 - (instancetype)initWithFormat:(NSString *)format arguments:(va_list)ap {
     NSString *s = isim_format(format, ap);
     if ([self isKindOfClass:[NSMutableString class]]) { [(NSMutableString *)self setString:s]; [s release]; return self; }
@@ -485,8 +512,13 @@ NSString *isim_format_locale(NSString *fmt, va_list ap, id locale) {
     return [self compare:o options:NSCaseInsensitiveSearch | NSNumericSearch | NSWidthInsensitiveSearch | NSForcedOrderingSearch range:NSMakeRange(0, [self length]) locale:[NSLocale currentLocale]];
 }
 - (NSComparisonResult)caseInsensitiveCompare:(NSString *)o { return [self compare:o options:NSCaseInsensitiveSearch]; }
+static BOOL all_ascii(const char *s, NSUInteger n) { for (NSUInteger i = 0; i < n; i++) if ((unsigned char)s[i] >= 0x80) return NO; return YES; }
 - (NSComparisonResult)compare:(NSString *)o options:(NSStringCompareOptions)mask {
     NSUInteger a, b; const char *x = [self _isim_bytes:&a], *y = [o _isim_bytes:&b];
+    /* non-literal comparison of non-ASCII text: by scalars of the canonical decompositions (é == e + U+0301), with
+       Unicode case folding and diacritic folding (StringExtras.m), as Apple's non-literal compare */
+    if (!(mask & (NSNumericSearch | NSLiteralSearch)) && (!all_ascii(x, a) || !all_ascii(y, b)))
+        return [self compare:o options:mask range:NSMakeRange(0, [self length]) locale:nil];
     if (mask & NSNumericSearch) {
         NSUInteger i = 0, j = 0;
         while (i < a && j < b) {

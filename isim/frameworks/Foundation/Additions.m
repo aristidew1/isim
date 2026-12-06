@@ -287,31 +287,6 @@ static BOOL builtin_bytes(NSValue *v, void *out, NSUInteger size) {
     if (freeBuffer) free(bytes);
     return self;
 }
-- (instancetype)initWithFormat:(NSString *)format locale:(id)locale, ... {
-    va_list ap; va_start(ap, locale);
-    self = [self initWithFormat:format locale:locale arguments:ap];
-    va_end(ap);
-    return self;
-}
-/* an NSLocale localizes the numbers (isim_format_locale); a format-options dictionary or nil does not */
-- (instancetype)initWithFormat:(NSString *)format locale:(id)locale arguments:(va_list)args {
-    NSString *s = isim_format_locale(format, args, locale);
-    if ([self isKindOfClass:[NSMutableString class]]) { [(NSMutableString *)self setString:s]; return self; }
-    return s;
-}
-+ (instancetype)localizedStringWithFormat:(NSString *)format, ... {          /* the current locale's numbers */
-    va_list ap; va_start(ap, format);
-    NSString *s = [[self alloc] initWithFormat:format locale:[NSLocale currentLocale] arguments:ap];
-    va_end(ap);
-    return s;
-}
-- (NSRange)rangeOfCharacterFromSet:(NSCharacterSet *)set options:(NSStringCompareOptions)mask {
-    NSUInteger n = self.length;
-    if (mask & NSBackwardsSearch) {
-        for (NSUInteger i = n; i > 0; i--) if ([set characterIsMember:[self characterAtIndex:i - 1]]) return NSMakeRange(i - 1, 1);
-    } else for (NSUInteger i = 0; i < n; i++) if ([set characterIsMember:[self characterAtIndex:i]]) return NSMakeRange(i, 1);
-    return NSMakeRange(NSNotFound, 0);
-}
 - (NSString *)stringByAddingPercentEscapesUsingEncoding:(NSStringEncoding)enc {
     NSMutableCharacterSet *ok = [NSMutableCharacterSet new];
     [ok formUnionWithCharacterSet:[NSCharacterSet URLQueryAllowedCharacterSet]];
@@ -356,19 +331,6 @@ static NSStringEncoding str_detect(NSData *d, NSString **out) {
 }
 - (instancetype)initWithContentsOfFile:(NSString *)path usedEncoding:(NSStringEncoding *)enc error:(NSError **)error {
     return [self initWithContentsOfURL:[NSURL fileURLWithPath:path] usedEncoding:enc error:error];
-}
-- (NSRange)rangeOfCharacterFromSet:(NSCharacterSet *)set options:(NSStringCompareOptions)mask range:(NSRange)r {
-    BOOL anchored = (mask & NSAnchoredSearch) != 0;
-    if (mask & NSBackwardsSearch) {
-        for (NSUInteger i = NSMaxRange(r); i > r.location; i--) {
-            if ([set characterIsMember:[self characterAtIndex:i - 1]]) return NSMakeRange(i - 1, 1);
-            if (anchored) break;
-        }
-    } else for (NSUInteger i = r.location; i < NSMaxRange(r); i++) {
-        if ([set characterIsMember:[self characterAtIndex:i]]) return NSMakeRange(i, 1);
-        if (anchored) break;
-    }
-    return NSMakeRange(NSNotFound, 0);
 }
 - (NSRange)rangeOfComposedCharacterSequencesForRange:(NSRange)r {
     if (r.length == 0) return [self rangeOfComposedCharacterSequenceAtIndex:r.location];
@@ -552,11 +514,6 @@ NSStringEncodingDetectionOptionsKey const NSStringEncodingDetectionSuggestedEnco
     NSStringEncodingDetectionFromWindowsKey = @"NSStringEncodingDetectionFromWindowsKey",
     NSStringEncodingDetectionLossySubstitutionKey = @"NSStringEncodingDetectionLossySubstitutionKey",
     NSStringEncodingDetectionLikelyLanguageKey = @"NSStringEncodingDetectionLikelyLanguageKey";
-
-@implementation NSNumber (IsimMore)
-- (unsigned short)unsignedShortValue { return (unsigned short)self.unsignedIntValue; }
-- (NSString *)descriptionWithLocale:(id)locale { return self.description; }
-@end
 
 @implementation NSDate (NSDateCreation)
 - (instancetype)initWithTimeIntervalSinceNow:(NSTimeInterval)s { return [self initWithTimeIntervalSinceReferenceDate:[NSDate date].timeIntervalSinceReferenceDate + s]; }

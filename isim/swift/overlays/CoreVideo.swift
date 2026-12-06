@@ -251,7 +251,7 @@ public final class CVPixelBufferPool: @unchecked Sendable {
 func _cvInt(_ d: [String: Any], _ k: CFString) -> Int? {
     let v = d[k as String]
     if let i = v as? Int { return i }
-    if let n = v as? NSNumber { return n.integerValue }
+    if let n = v as? NSNumber { return n.intValue }
     if let u = v as? UInt32 { return Int(u) }
     return nil
 }

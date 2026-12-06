@@ -71,7 +71,7 @@ extension MLShapedArrayProtocol {
         self.init(scalars: [Scalar](repeating: repeatedValue, count: shape.reduce(1, *)), shape: shape)
     }
     public init(_ multiArray: MLMultiArray) {
-        self.init(scalars: multiArray._values.map { Scalar(_doubleValue: $0) }, shape: multiArray.shape.map(\.integerValue))
+        self.init(scalars: multiArray._values.map { Scalar(_doubleValue: $0) }, shape: multiArray.shape.map(\.intValue))
     }
     /// a shaped array of another scalar type, its values converted
     public init<Source: MLShapedArrayProtocol>(converting source: Source) {

@@ -41,7 +41,7 @@ import simd
     /// bodies whose bounding volumes the segment crosses (world space), nearest first
     open func rayTestWithSegment(from origin: SCNVector3, to dest: SCNVector3, options: [TestOption: Any]? = nil) -> [SCNPhysicsContact] {
         let a = SIMD3(origin), d = SIMD3(dest) - a
-        let mask = (options?[.collisionBitMask] as? NSNumber).map { Int($0.intValue) } ?? -1
+        let mask = (options?[.collisionBitMask] as? NSNumber).map { $0.intValue } ?? -1
         var out: [(Float, SCNPhysicsContact)] = []
         for b in _bodies() where b.categoryBitMask & mask != 0 {
             let (lo, hi) = b._aabb()

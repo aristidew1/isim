@@ -3,6 +3,7 @@
 #import <Foundation/NSRunLoop.h>
 #import <Foundation/NSException.h>
 #import <Foundation/NSNotification.h>
+#import <Foundation/NSDecimalNumber.h>
 NS_ASSUME_NONNULL_BEGIN
 @class NSData, NSString, NSURL, NSError, NSCharacterSet, NSLocale, NSRunLoop;
 FOUNDATION_EXPORT NSExceptionName const NSFileHandleOperationException;
@@ -165,5 +166,9 @@ NS_SWIFT_NAME(StreamDelegate)
 - (BOOL)scanUpToCharactersFromSet:(NSCharacterSet *)set intoString:(NSString * _Nullable * _Nullable)result NS_SWIFT_NAME(scanUpToCharacters(from:into:));
 /* isim-private: the next number as written (Swift scanDecimal/representation scans) */
 - (nullable NSString *)_isim_scanNumberString:(BOOL)floating;
+@end
+/* Apple declares this in NSDecimalNumber.h */
+@interface NSScanner (NSDecimalNumberScanning)
+- (BOOL)scanDecimal:(nullable NSDecimal *)dcm NS_REFINED_FOR_SWIFT;
 @end
 NS_ASSUME_NONNULL_END

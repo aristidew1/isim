@@ -42,7 +42,7 @@ extension AppStorage where Value == Bool {
 }
 extension AppStorage where Value == Int {
     public init(wrappedValue: Int, _ key: String, store: UserDefaults? = nil) {
-        self.init(key, wrappedValue, store, read: { ($0.object(forKey: $1) as? NSNumber)?.integerValue }, write: setPlist)
+        self.init(key, wrappedValue, store, read: { ($0.object(forKey: $1) as? NSNumber)?.intValue }, write: setPlist)
     }
 }
 extension AppStorage where Value == Double {
@@ -63,7 +63,7 @@ extension AppStorage where Value == URL {
 }
 extension AppStorage where Value: RawRepresentable, Value.RawValue == Int {
     public init(wrappedValue: Value, _ key: String, store: UserDefaults? = nil) {
-        self.init(key, wrappedValue, store, read: { ($0.object(forKey: $1) as? NSNumber).flatMap { Value(rawValue: $0.integerValue) } },
+        self.init(key, wrappedValue, store, read: { ($0.object(forKey: $1) as? NSNumber).flatMap { Value(rawValue: $0.intValue) } },
                   write: { $0.set($2.rawValue, forKey: $1) })
     }
 }
@@ -77,7 +77,7 @@ extension AppStorage where Value: ExpressibleByNilLiteral {
         self.init(key, nil, store, read: { .some($0.object(forKey: $1) as? Bool) }, write: { d, k, v in if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } })
     }
     public init(_ key: String, store: UserDefaults? = nil) where Value == Int? {
-        self.init(key, nil, store, read: { .some(($0.object(forKey: $1) as? NSNumber)?.integerValue) }, write: { d, k, v in if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } })
+        self.init(key, nil, store, read: { .some(($0.object(forKey: $1) as? NSNumber)?.intValue) }, write: { d, k, v in if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } })
     }
     public init(_ key: String, store: UserDefaults? = nil) where Value == Double? {
         self.init(key, nil, store, read: { .some(($0.object(forKey: $1) as? NSNumber)?.doubleValue) }, write: { d, k, v in if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } })

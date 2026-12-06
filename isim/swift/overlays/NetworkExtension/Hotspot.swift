@@ -81,8 +81,8 @@ extension NEHotspotConfigurationError: CustomNSError {
     }
     /// iOS's checks: at least one EAP type, credentials for the types that need them
     var isValid: Bool {
-        guard !supportedEAPTypes.isEmpty, supportedEAPTypes.allSatisfy({ EAPType(rawValue: Int($0.intValue)) != nil }) else { return false }
-        let needsPassword = supportedEAPTypes.contains { Int($0.intValue) != EAPType.EAPTLS.rawValue }
+        guard !supportedEAPTypes.isEmpty, supportedEAPTypes.allSatisfy({ EAPType(rawValue: $0.intValue) != nil }) else { return false }
+        let needsPassword = supportedEAPTypes.contains { $0.intValue != EAPType.EAPTLS.rawValue }
         return !needsPassword || (!username.isEmpty && !password.isEmpty) || identity != nil
     }
 }

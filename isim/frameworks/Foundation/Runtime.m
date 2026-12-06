@@ -648,6 +648,7 @@ NSErrorUserInfoKey const NSDebugDescriptionErrorKey = @"NSDebugDescription";
 NSErrorUserInfoKey const NSLocalizedFailureErrorKey = @"NSLocalizedFailure";
 NSErrorUserInfoKey const NSStringEncodingErrorKey = @"NSStringEncodingErrorKey";
 NSErrorUserInfoKey const NSURLErrorKey = @"NSURL";
+NSErrorUserInfoKey const NSFilePathErrorKey = @"NSFilePath";
 NSErrorUserInfoKey const NSMultipleUnderlyingErrorsKey = @"NSMultipleUnderlyingErrorsKey";
 /* +setUserInfoValueProviderForDomain:provider: — consulted for keys missing from an error's userInfo */
 static NSMutableDictionary *error_providers;

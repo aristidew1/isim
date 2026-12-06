@@ -52,13 +52,13 @@ open class MLMultiArray: NSObject, @unchecked Sendable {
     public let dataPointer: UnsafeMutableRawPointer
     let _owned: Bool
     let _deallocator: ((UnsafeMutableRawPointer) -> Void)?
-    public var count: Int { shape.reduce(1) { $0 * $1.integerValue } }
+    public var count: Int { shape.reduce(1) { $0 * $1.intValue } }
 
     public init(shape: [NSNumber], dataType: MLMultiArrayDataType) throws {
-        guard !shape.isEmpty, shape.allSatisfy({ $0.integerValue > 0 }) else { throw _mlError(.generic, "MLMultiArray shape must be non-empty with positive dimensions") }
+        guard !shape.isEmpty, shape.allSatisfy({ $0.intValue > 0 }) else { throw _mlError(.generic, "MLMultiArray shape must be non-empty with positive dimensions") }
         self.shape = shape; self.dataType = dataType
         var st: [Int] = [], acc = 1
-        for d in shape.reversed() { st.insert(acc, at: 0); acc *= d.integerValue }
+        for d in shape.reversed() { st.insert(acc, at: 0); acc *= d.intValue }
         strides = st.map { NSNumber(value: $0) }
         dataPointer = UnsafeMutableRawPointer.allocate(byteCount: max(1, acc * dataType.size), alignment: 16)
         dataPointer.initializeMemory(as: UInt8.self, repeating: 0, count: acc * dataType.size)
@@ -80,7 +80,7 @@ open class MLMultiArray: NSObject, @unchecked Sendable {
     func _offset(_ linear: Int) -> Int {
         // linear index in row-major logical order -> element offset using strides
         var rem = linear, off = 0
-        for (d, s) in zip(shape, strides).reversed() { off += (rem % d.integerValue) * s.integerValue; rem /= d.integerValue }
+        for (d, s) in zip(shape, strides).reversed() { off += (rem % d.intValue) * s.intValue; rem /= d.intValue }
         return off
     }
     func _get(_ off: Int) -> Double {
@@ -106,14 +106,14 @@ open class MLMultiArray: NSObject, @unchecked Sendable {
         set { _set(_offset(index), newValue.doubleValue) }
     }
     open subscript(key: [NSNumber]) -> NSNumber {
-        get { NSNumber(value: _get(zip(key, strides).reduce(0) { $0 + $1.0.integerValue * $1.1.integerValue })) }
-        set { _set(zip(key, strides).reduce(0) { $0 + $1.0.integerValue * $1.1.integerValue }, newValue.doubleValue) }
+        get { NSNumber(value: _get(zip(key, strides).reduce(0) { $0 + $1.0.intValue * $1.1.intValue })) }
+        set { _set(zip(key, strides).reduce(0) { $0 + $1.0.intValue * $1.1.intValue }, newValue.doubleValue) }
     }
     open func withUnsafeBytes<R>(_ body: (UnsafeRawBufferPointer) throws -> R) rethrows -> R {
         try body(UnsafeRawBufferPointer(start: dataPointer, count: count * dataType.size))
     }
     open func withUnsafeMutableBytes<R>(_ body: (UnsafeMutableRawBufferPointer, [Int]) throws -> R) rethrows -> R {
-        try body(UnsafeMutableRawBufferPointer(start: dataPointer, count: count * dataType.size), strides.map(\.integerValue))
+        try body(UnsafeMutableRawBufferPointer(start: dataPointer, count: count * dataType.size), strides.map(\.intValue))
     }
     var _values: [Double] { (0..<count).map { _get(_offset($0)) } }
     open override var description: String { "MLMultiArray(shape: \(shape), dataType: \(dataType.rawValue), values: \(_values.prefix(16)))" }

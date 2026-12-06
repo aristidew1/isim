@@ -21,6 +21,11 @@ UIKIT_STATIC_INLINE BOOL NSDirectionalEdgeInsetsEqualToDirectionalEdgeInsets(NSD
     return a.top == b.top && a.leading == b.leading && a.bottom == b.bottom && a.trailing == b.trailing;
 }
 typedef NS_OPTIONS(NSUInteger, UIRectCorner) { UIRectCornerTopLeft = 1, UIRectCornerTopRight = 2, UIRectCornerBottomLeft = 4, UIRectCornerBottomRight = 8, UIRectCornerAllCorners = ~0UL };
+#if defined(__swift__)   /* Objective-C: declared by Foundation (NSObjCRuntime.h), whose binary exports them */
+UIKIT_EXTERN NSString *NSStringFromCGPoint(CGPoint point) NS_SWIFT_NAME(NSCoder.string(for:));
+UIKIT_EXTERN NSString *NSStringFromCGSize(CGSize size) NS_SWIFT_NAME(NSCoder.string(for:));
+UIKIT_EXTERN NSString *NSStringFromCGRect(CGRect rect) NS_SWIFT_NAME(NSCoder.string(for:));
+#endif
 UIKIT_EXTERN NSString *NSStringFromUIEdgeInsets(UIEdgeInsets insets) NS_SWIFT_NAME(NSCoder.string(for:));
 /* the string forms ("{x, y}", "{{x, y}, {w, h}}", "{top, left, bottom, right}", "{a, b, c, d, tx, ty}") and back */
 UIKIT_EXTERN NSString *NSStringFromCGVector(CGVector vector) NS_SWIFT_NAME(NSCoder.string(for:));

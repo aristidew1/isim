@@ -747,7 +747,7 @@ extension AttributeScopes {
       public typealias ObjectiveCValue = NSNumber
       public static let name = "UIAccessibilityTextAttributeHeadingLevel"
       public static func objectiveCValue(for value: HeadingLevel) throws -> NSNumber { NSNumber(value: value.rawValue) }
-      public static func value(for object: NSNumber) throws -> HeadingLevel { HeadingLevel(rawValue: Int(object.intValue)) ?? .unspecified }
+      public static func value(for object: NSNumber) throws -> HeadingLevel { HeadingLevel(rawValue: object.intValue) ?? .unspecified }
     }
     public enum AdjustedPitchAttribute: CodableAttributedStringKey {
       public typealias Value = Double

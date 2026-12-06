@@ -282,7 +282,7 @@ private let _converterInputProc: AudioConverterComplexInputDataProc = { _, ioPac
         let silence = [Float](repeating: 0, count: n)
         if !channelMap.isEmpty {
             return (0..<outputs).map { c in
-                let k = c < channelMap.count ? Int(channelMap[c].intValue) : -1
+                let k = c < channelMap.count ? channelMap[c].intValue : -1
                 return k >= 0 && k < x.count ? x[k] : silence
             }
         }

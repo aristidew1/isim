@@ -38,6 +38,105 @@ Classes:
     SwiftName: 'set(_:forKey:)'
 - Name: NSSet
   SwiftBridge: Swift.Set
+# NSNumber's Swift names, as in Apple's SDK: the initializers are all init(value:) (one per Swift integer / floating
+# point type), the accessors are named after the Swift type they return (intValue is Int, int32Value is Int32), and
+# the C `long` variants are not in Swift (Int already covers NSInteger). Objective-C selectors are unchanged.
+- Name: NSNumber
+  Methods:
+  - Selector: 'initWithChar:'
+    MethodKind: Instance
+    SwiftName: 'init(value:)'
+  - Selector: 'initWithUnsignedChar:'
+    MethodKind: Instance
+    SwiftName: 'init(value:)'
+  - Selector: 'initWithShort:'
+    MethodKind: Instance
+    SwiftName: 'init(value:)'
+  - Selector: 'initWithUnsignedShort:'
+    MethodKind: Instance
+    SwiftName: 'init(value:)'
+  - Selector: 'initWithInt:'
+    MethodKind: Instance
+    SwiftName: 'init(value:)'
+  - Selector: 'initWithUnsignedInt:'
+    MethodKind: Instance
+    SwiftName: 'init(value:)'
+  - Selector: 'initWithLong:'
+    MethodKind: Instance
+    Availability: nonswift
+    AvailabilityMsg: 'use ''init(value: Int)'''
+  - Selector: 'initWithUnsignedLong:'
+    MethodKind: Instance
+    Availability: nonswift
+    AvailabilityMsg: 'use ''init(value: UInt)'''
+  - Selector: 'initWithLongLong:'
+    MethodKind: Instance
+    SwiftName: 'init(value:)'
+  - Selector: 'initWithUnsignedLongLong:'
+    MethodKind: Instance
+    SwiftName: 'init(value:)'
+  - Selector: 'initWithFloat:'
+    MethodKind: Instance
+    SwiftName: 'init(value:)'
+  - Selector: 'initWithDouble:'
+    MethodKind: Instance
+    SwiftName: 'init(value:)'
+  - Selector: 'initWithBool:'
+    MethodKind: Instance
+    SwiftName: 'init(value:)'
+  - Selector: 'initWithInteger:'
+    MethodKind: Instance
+    SwiftName: 'init(value:)'
+  - Selector: 'initWithUnsignedInteger:'
+    MethodKind: Instance
+    SwiftName: 'init(value:)'
+  - Selector: 'numberWithLong:'
+    MethodKind: Class
+    Availability: nonswift
+    AvailabilityMsg: 'use ''init(value: Int)'''
+  - Selector: 'numberWithUnsignedLong:'
+    MethodKind: Class
+    Availability: nonswift
+    AvailabilityMsg: 'use ''init(value: UInt)'''
+  Properties:
+  - Name: charValue
+    PropertyKind: Instance
+    SwiftName: int8Value
+  - Name: unsignedCharValue
+    PropertyKind: Instance
+    SwiftName: uint8Value
+  - Name: shortValue
+    PropertyKind: Instance
+    SwiftName: int16Value
+  - Name: unsignedShortValue
+    PropertyKind: Instance
+    SwiftName: uint16Value
+  - Name: intValue
+    PropertyKind: Instance
+    SwiftName: int32Value
+  - Name: unsignedIntValue
+    PropertyKind: Instance
+    SwiftName: uint32Value
+  - Name: longValue
+    PropertyKind: Instance
+    Availability: nonswift
+    AvailabilityMsg: 'use ''intValue'''
+  - Name: unsignedLongValue
+    PropertyKind: Instance
+    Availability: nonswift
+    AvailabilityMsg: 'use ''uintValue'''
+  - Name: longLongValue
+    PropertyKind: Instance
+    SwiftName: int64Value
+  - Name: unsignedLongLongValue
+    PropertyKind: Instance
+    SwiftName: uint64Value
+  - Name: integerValue
+    PropertyKind: Instance
+    SwiftName: intValue
+  - Name: unsignedIntegerValue
+    PropertyKind: Instance
+    SwiftName: uintValue
 - Name: NSDateFormatter
   SwiftName: DateFormatter
 - Name: NSNumberFormatter

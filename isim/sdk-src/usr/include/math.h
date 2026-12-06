@@ -102,4 +102,8 @@ double remquo(double, double, int *); float remquof(float, float, int *); long d
 double nan(const char *); float nanf(const char *); long double nanl(const char *);
 double nexttoward(double, long double); float nexttowardf(float, long double); long double nexttowardl(long double, long double);
 double fma(double, double, double); float fmaf(float, float, float); long double fmal(long double, long double, long double);
+/* the reentrant lgamma (the sign of gamma(x) in *signp), declared under _REENTRANT as in Apple's math.h (iOS 3.1) */
+#if defined(_REENTRANT)
+float lgammaf_r(float, int *); double lgamma_r(double, int *); long double lgammal_r(long double, int *);
+#endif
 __END_DECLS

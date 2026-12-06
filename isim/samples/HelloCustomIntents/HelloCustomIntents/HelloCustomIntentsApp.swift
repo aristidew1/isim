@@ -28,7 +28,7 @@ final class OrderSoupHandler: NSObject, OrderSoupIntentHandling {
         completion(.success(with: soup))
     }
     func resolveQuantity(for intent: OrderSoupIntent, with completion: @escaping (INIntegerResolutionResult) -> Void) {
-        completion(.success(with: intent.quantity.map { Int($0.intValue) } ?? 1))
+        completion(.success(with: intent.quantity.map { $0.intValue } ?? 1))
     }
     func resolveSize(for intent: OrderSoupIntent, with completion: @escaping (SoupSizeResolutionResult) -> Void) {
         log("resolve size: \(intent.size.rawValue)")
@@ -39,7 +39,7 @@ final class OrderSoupHandler: NSObject, OrderSoupIntentHandling {
         let quantity = intent.quantity ?? 1
         log("handle: \(quantity) \(soup.displayString) size \(intent.size.rawValue)")
         if soup.displayString == "Gazpacho" { completion(.soldOut(soup: soup)); return }
-        completion(.success(soup: soup, quantity: quantity, waitTime: NSNumber(value: 5 * quantity.intValue), price: price(Int(quantity.intValue))))
+        completion(.success(soup: soup, quantity: quantity, waitTime: NSNumber(value: 5 * quantity.intValue), price: price(quantity.intValue)))
     }
 }
 

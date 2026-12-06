@@ -19,6 +19,7 @@ FOUNDATION_EXPORT NSErrorUserInfoKey const NSDebugDescriptionErrorKey;
 FOUNDATION_EXPORT NSErrorUserInfoKey const NSLocalizedFailureErrorKey;
 FOUNDATION_EXPORT NSErrorUserInfoKey const NSStringEncodingErrorKey;
 FOUNDATION_EXPORT NSErrorUserInfoKey const NSURLErrorKey;
+FOUNDATION_EXPORT NSErrorUserInfoKey const NSFilePathErrorKey;
 FOUNDATION_EXPORT NSErrorUserInfoKey const NSMultipleUnderlyingErrorsKey;
 @class NSArray<ObjectType>;
 @interface NSError : NSObject <NSCopying, NSSecureCoding>
