@@ -36,7 +36,22 @@ public struct CMAttitudeReferenceFrame: OptionSet, Sendable {
     public static let xMagneticNorthZVertical = CMAttitudeReferenceFrame(rawValue: 4)
     public static let xTrueNorthZVertical = CMAttitudeReferenceFrame(rawValue: 8)
 }
-public enum CMDeviceMotionSensorLocation: Int, Sendable { case `default` = 0, headphoneLeft, headphoneRight }
+extension CMDeviceMotion {
+    /// The device whose sensors measured the motion (Apple's CMDeviceMotionSensorLocation, NS_SWIFT_NAME(CMDeviceMotion.SensorLocation)).
+    @objc(CMDeviceMotionSensorLocation) public enum SensorLocation: Int, Sendable { case `default` = 0, headphoneLeft, headphoneRight }
+}
+@available(*, unavailable, renamed: "CMDeviceMotion.SensorLocation")
+public typealias CMDeviceMotionSensorLocation = CMDeviceMotion.SensorLocation
+
+/// A fall the watch detected: watchOS only on Apple, declared unavailable on iOS (as in Apple's SDK) so code that extends
+/// it under `@available(iOS, unavailable)` builds. Stub: never made on isim.
+@available(iOS, unavailable) @available(macOS, unavailable) @available(tvOS, unavailable)
+@objc(CMFallDetectionEvent) open class CMFallDetectionEvent: NSObject {
+    /// How the user responded to the fall alert.
+    @objc(CMFallDetectionEventUserResolution) public enum UserResolution: Int, Sendable { case confirmed = 0, dismissed, rejected, unresponsive }
+    open var date: Date { Date.distantPast }
+    open var resolution: UserResolution { .unresponsive }
+}
 public enum CMAuthorizationStatus: Int, Sendable { case notDetermined = 0, restricted, denied, authorized }
 
 public let CMErrorDomain = "CMErrorDomain"
@@ -107,7 +122,7 @@ public struct CMError: CustomNSError, LocalizedError, Sendable {
     open private(set) var userAcceleration: CMAcceleration
     open private(set) var magneticField: CMCalibratedMagneticField
     open private(set) var heading: Double
-    open private(set) var sensorLocation: CMDeviceMotionSensorLocation = .default
+    open private(set) var sensorLocation: SensorLocation = .default
     init(frame: CMAttitudeReferenceFrame, _ t: TimeInterval) {
         attitude = CMAttitude(roll: 0, pitch: .pi / 2, yaw: 0)
         rotationRate = CMRotationRate(); gravity = _CMDevice.gravity; userAcceleration = CMAcceleration()
