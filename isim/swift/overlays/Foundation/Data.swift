@@ -117,19 +117,26 @@ public struct Data: Hashable, Sendable, RandomAccessCollection, MutableCollectio
         public static let completeFileProtection = WritingOptions(rawValue: 0x20000000)
     }
     public init(contentsOf url: URL, options: ReadingOptions = []) throws {
-        guard url.isFileURL || url.scheme == nil else { throw _fileError(256, url.absoluteString, "Only file URLs can be read on isim") }
-        guard let d = _readFile(url.path) else { throw _fileError(260, url.path, "The file couldn’t be opened because there is no such file.") }
+        guard url.isFileURL || url.scheme == nil else { throw _fileError(256, url) }        // isim reads file URLs only
+        guard let f = fopen(url.path, "rb") else { throw _fileError(_readErrorCode(errno), url, errno: errno) }
+        fclose(f)
+        guard let d = _readFile(url.path) else { throw _fileError(256, url, errno: errno) }
         self = d
     }
     public func write(to url: URL, options: WritingOptions = []) throws {
         let path = url.path
-        if options.contains(.withoutOverwriting), access(path, F_OK) == 0 { throw _fileError(516, path, "The file already exists.") }
+        if options.contains(.withoutOverwriting), access(path, F_OK) == 0 { throw _fileError(516, url, errno: 17 /* EEXIST */) }
         let target = options.contains(.atomic) ? path + ".isim-tmp-\(getpid())" : path
-        guard let f = fopen(target, "wb") else { throw _fileError(642, path, "You don’t have permission to save the file.") }
+        guard let f = fopen(target, "wb") else { throw _fileError(_writeErrorCode(errno), url, errno: errno) }
         let written = bytes.withUnsafeBytes { fwrite($0.baseAddress, 1, $0.count, f) }
+        let writeErrno = written == count ? 0 : errno
         fclose(f)
-        guard written == count else { unlink(target); throw _fileError(640, path, "The file couldn’t be saved.") }
-        if options.contains(.atomic), rename(target, path) != 0 { unlink(target); throw _fileError(640, path, "The file couldn’t be saved.") }
+        guard written == count else { unlink(target); throw _fileError(_writeErrorCode(writeErrno), url, errno: writeErrno) }
+        if options.contains(.atomic), rename(target, path) != 0 {
+            let e = errno
+            unlink(target)
+            throw _fileError(_writeErrorCode(e), url, errno: e)
+        }
     }
 }
 
@@ -153,8 +160,35 @@ extension Array: ContiguousBytes where Element == UInt8 {}
 
 public let NSCocoaErrorDomain = "NSCocoaErrorDomain"
 public let NSFilePathErrorKey = "NSFilePath"
-func _fileError(_ code: Int, _ path: String, _ message: String) -> NSError {
-    NSError(domain: NSCocoaErrorDomain, code: code, userInfo: [NSLocalizedDescriptionKey: message, NSFilePathErrorKey: path])
+/// A Cocoa file error as Foundation's file APIs make one: the path (file URLs), the URL and the POSIX error underneath,
+/// and no message of its own: NSError's NSCocoaErrorDomain messages give its localizedDescription ("The file “a.txt”
+/// couldn’t be opened because there is no such file.").
+func _fileError(_ code: Int, _ url: URL, errno e: Int32 = 0, extra: [String: Any] = [:]) -> NSError {
+    var info = extra
+    if url.isFileURL { info[NSFilePathErrorKey] = url.path }
+    info[NSURLErrorKey] = url
+    if e != 0 { info[NSUnderlyingErrorKey] = NSError(domain: NSPOSIXErrorDomain, code: Int(e), userInfo: nil) }
+    return NSError(domain: NSCocoaErrorDomain, code: code, userInfo: info)
+}
+/// The Cocoa code of a failed read: NSFileReadNoSuchFileError, NSFileReadNoPermissionError, else NSFileReadUnknownError.
+func _readErrorCode(_ e: Int32) -> Int {
+    switch e {
+    case 2, 20: return 260          // ENOENT, ENOTDIR
+    case 1, 13: return 257          // EPERM, EACCES
+    default: return 256
+    }
+}
+/// The Cocoa code of a failed write: no such folder (NSFileNoSuchFileError), no permission, exists, out of space,
+/// read-only volume, else NSFileWriteUnknownError.
+func _writeErrorCode(_ e: Int32) -> Int {
+    switch e {
+    case 2, 20: return 4            // ENOENT, ENOTDIR
+    case 1, 13: return 513          // EPERM, EACCES
+    case 17: return 516             // EEXIST
+    case 28: return 640             // ENOSPC
+    case 30: return 642             // EROFS
+    default: return 512
+    }
 }
 func _readFile(_ path: String) -> Data? {
     guard let f = fopen(path, "rb") else { return nil }
@@ -259,14 +293,14 @@ extension String {
 
     public init(contentsOf url: URL, encoding: Encoding) throws {
         let d = try Data(contentsOf: url)
-        guard let s = String(data: d, encoding: encoding) else { throw _fileError(261, url.path, "The file couldn’t be opened using the specified text encoding.") }
+        guard let s = String(data: d, encoding: encoding) else { throw _fileError(261, url, extra: [NSStringEncodingErrorKey: encoding.rawValue]) }
         self = s
     }
     public init(contentsOf url: URL) throws { try self.init(contentsOf: url, encoding: .utf8) }
     public init(contentsOfFile path: String, encoding: Encoding) throws { try self.init(contentsOf: URL(fileURLWithPath: path), encoding: encoding) }
     public init(contentsOfFile path: String) throws { try self.init(contentsOf: URL(fileURLWithPath: path), encoding: .utf8) }
     public func write(to url: URL, atomically: Bool, encoding: Encoding) throws {
-        guard let d = data(using: encoding) else { throw _fileError(517, url.path, "The file couldn’t be saved using the specified text encoding.") }
+        guard let d = data(using: encoding) else { throw _fileError(517, url, extra: [NSStringEncodingErrorKey: encoding.rawValue]) }
         try d.write(to: url, options: atomically ? .atomic : [])
     }
     public func write(toFile path: String, atomically: Bool, encoding: Encoding) throws {

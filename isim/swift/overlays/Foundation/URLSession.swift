@@ -473,7 +473,7 @@ public let NSURLSessionDownloadTaskResumeData = "NSURLSessionDownloadTaskResumeD
     /// Returns nil on success or the error. `body` overrides the request's httpBody (upload tasks).
     func _load(body: Data?, response onResponse: (URLResponse) -> Bool, data onData: (Data) -> Void) -> (Error?, cacheable: (HTTPURLResponse, URLRequest)?) {
         let config = _session.configuration
-        guard var req = originalRequest else { return (URLError(.badURL), nil) }
+        guard var req = originalRequest else { return (URLError._isimSystem(.badURL), nil) }
         if req.cachePolicy == .useProtocolCachePolicy { req.cachePolicy = config.requestCachePolicy }
         if req.timeoutInterval == 60 && config.timeoutIntervalForRequest != 60 { req.timeoutInterval = config.timeoutIntervalForRequest }
         var redirects = 0
@@ -1124,7 +1124,7 @@ extension URLSession {
         t._uploadBody = body; t._uploadFile = file
         return try await _run(t, delegate: delegate) { task, err in
             if let err { return .failure(err) }
-            guard let r = task.response else { return .failure(URLError(.badServerResponse)) }
+            guard let r = task.response else { return .failure(URLError._isimSystem(.badServerResponse)) }
             return .success((task._result ?? Data(), r))
         }
     }
@@ -1145,7 +1145,7 @@ extension URLSession {
         let t = _add(URLSessionDownloadTask(self, request))
         return try await _run(t, delegate: delegate) { task, err in
             if let err { return .failure(err) }
-            guard let u = task._location, let r = task.response else { return .failure(URLError(.badServerResponse)) }
+            guard let u = task._location, let r = task.response else { return .failure(URLError._isimSystem(.badServerResponse)) }
             return .success((u, r))
         }
     }
@@ -1265,8 +1265,8 @@ final class _DataTaskSubscription<S: Subscriber>: Subscription, @unchecked Senda
             guard let self else { return }
             self.lock.lock(); let s = self.downstream; self.downstream = nil; self.lock.unlock()
             guard let s else { return }
-            if let err { s.receive(completion: .failure(err as? URLError ?? URLError(.unknown))); return }
-            guard let r = t.response else { s.receive(completion: .failure(URLError(.badServerResponse))); return }
+            if let err { s.receive(completion: .failure(err as? URLError ?? URLError._isimSystem(.unknown))); return }
+            guard let r = t.response else { s.receive(completion: .failure(URLError._isimSystem(.badServerResponse))); return }
             _ = s.receive((data: t._result ?? Data(), response: r))
             s.receive(completion: .finished)
         }

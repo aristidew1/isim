@@ -9,6 +9,26 @@ func check(_ ok: @autoclosure () -> Bool, _ what: String) {
     if ok() { print("PASS  \(what)") } else { failures += 1; print("FAIL  \(what)") }
 }
 
+/// NSError's NSCocoaErrorDomain messages, file errors and URLError as on iOS 18.6 (orchard's ProbeKit reference)
+func errorTextChecks() {
+    check(CocoaError(.fileNoSuchFile).localizedDescription == "The file doesn’t exist."
+          && CocoaError(.fileWriteNoPermission).localizedDescription == "The file couldn’t be saved because you don’t have permission."
+          && CocoaError(.coderReadCorrupt).localizedDescription == "The data couldn’t be read because it isn’t in the correct format.",
+          "CocoaError messages (NSError's NSCocoaErrorDomain provider)")
+    check(URLError(.timedOut).localizedDescription == "The operation couldn’t be completed. (NSURLErrorDomain error -1001.)"
+          && NSError(domain: NSURLErrorDomain, code: NSURLErrorBadServerResponse).localizedDescription == "The operation couldn’t be completed. (NSURLErrorDomain error -1011.)",
+          "URLError(code) has only the userInfo it is given")
+    do { _ = try String(contentsOfFile: "/nonexistent/orchard.txt", encoding: .utf8); check(false, "missing file read") }
+    catch {
+        let e = error as NSError, under = e.userInfo[NSUnderlyingErrorKey] as? NSError
+        check(e.domain == NSCocoaErrorDomain && e.code == 260 && e.localizedDescription == "The file “orchard.txt” couldn’t be opened because there is no such file.",
+              "missing file read: NSFileReadNoSuchFileError with the file name")
+        check(under?.domain == NSPOSIXErrorDomain && under?.code == 2 && e.userInfo[NSFilePathErrorKey] as? String == "/nonexistent/orchard.txt",
+              "missing file read: NSFilePath and the POSIX error underneath")
+    }
+    check(String(describing: NSError(domain: "Orchard", code: 7)) == "Error Domain=Orchard Code=7 \"(null)\"", "NSError description without a message")
+}
+
 /// CoreFoundation from Swift (CFURL, CFLocale, CFPreferences: managed like Apple's) and String.applyingTransform
 /// Swift collection literals for Foundation classes (Apple's overlay: NSArray / NSOrderedSet ExpressibleByArrayLiteral,
 /// NSDictionary ExpressibleByDictionaryLiteral) and ListFormatter's Swift name, string(from:)
@@ -1096,6 +1116,7 @@ func lockingChecks() {
         physicalFormatterChecks(); coreFoundationChecks()
         xmlParserChecks()
         urlProtocolChecks()
+        errorTextChecks()
         print("swift foundation test: \(checks - failures)/\(checks) passed")
         exit(Int32(failures))
     }

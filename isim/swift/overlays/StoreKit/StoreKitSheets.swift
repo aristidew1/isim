@@ -394,7 +394,7 @@ enum _SKAppStore {
         var req = URLRequest(url: url)
         req.timeoutInterval = 15
         let (data, response) = try await URLSession.shared.data(for: req)
-        if let h = response as? HTTPURLResponse, h.statusCode >= 400 { throw URLError(.badServerResponse) }
+        if let h = response as? HTTPURLResponse, h.statusCode >= 400 { throw URLError._isimSystem(.badServerResponse) }
         return data
     }
 }

@@ -51,7 +51,7 @@ open class URLSessionWebSocketTask: URLSessionTask, @unchecked Sendable {
     }
 
     override func _main() {
-        guard var url = originalRequest?.url else { _finish(URLError(.badURL)); return }
+        guard var url = originalRequest?.url else { _finish(URLError._isimSystem(.badURL)); return }
         // ws/wss as given; http(s) URLs are accepted like on iOS
         if url.scheme == "http" || url.scheme == "https", var c = URLComponents(url: url, resolvingAgainstBaseURL: false) {
             c.scheme = url.scheme == "https" ? "wss" : "ws"; url = c.url ?? url
@@ -96,7 +96,7 @@ open class URLSessionWebSocketTask: URLSessionTask, @unchecked Sendable {
             var kind: Int32 = 0, data: UnsafeMutablePointer<UInt8>? = nil, len = 0
             let rc = isim_ws_recv(ws, &kind, &data, &len)
             if rc != 0 {
-                let e: Error = _isCancelled ? URLError(.cancelled) : URLSessionWebSocketTask._notConnected()
+                let e: Error = _isCancelled ? URLError._isimSystem(.cancelled) : URLSessionWebSocketTask._notConnected()
                 _lock.lock(); if _closeCode == .invalid && !_cancelled { _closeCode = .abnormalClosure }; _lock.unlock()
                 _failAll(e)
                 _finish(_isCancelled ? nil : URLError._make(rc == -999 ? NSURLErrorCancelled : Int(rc), url: url))

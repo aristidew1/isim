@@ -497,7 +497,7 @@ extension URL {
     public static var cachesDirectory: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0] }
     public static var temporaryDirectory: URL { URL(fileURLWithPath: NSTemporaryDirectory()) }
     public func checkResourceIsReachable() throws -> Bool {
-        guard FileManager.default.fileExists(atPath: path) else { throw _fileError(260, path, "The file doesn’t exist.") }
+        guard FileManager.default.fileExists(atPath: path) else { throw _fileError(260, self, errno: 2 /* ENOENT */) }
         return true
     }
 }

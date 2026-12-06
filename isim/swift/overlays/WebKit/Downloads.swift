@@ -139,7 +139,7 @@ import UIKit
             let resume = d.resumeData
             // cancel(_:) gets the resume data; the delegate hears only of other failures
             if let c = d.cancelled { d.cancelled = nil; c(resume); return }
-            let e: Error = cancelled ? URLError(.cancelled) : URLError(.unknown, userInfo: [NSLocalizedDescriptionKey: f.count > 2 ? f[2] : "The download failed."])
+            let e: Error = cancelled ? URLError._isimSystem(.cancelled) : URLError(.unknown, userInfo: [NSLocalizedDescriptionKey: f.count > 2 ? f[2] : "The download failed."])
             d.delegate?.download?(d, didFailWithError: e, resumeData: resume)
         default: break
         }
