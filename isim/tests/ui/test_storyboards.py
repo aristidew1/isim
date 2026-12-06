@@ -17,7 +17,7 @@ import subprocess
 import sys
 
 import pytest
-from isimtest import ROOT, rgb
+from isimtest import ROOT, app_container, rgb
 
 LAUNCH = {"ISIM_LAUNCH_SCREEN_SECS": "1.5"}
 
@@ -238,7 +238,7 @@ def test_settings_bundle(launch, device_data):
     dev.send("launch dev.isim.samples.HelloStoryboards")
     dev.wait_log(r"settings\(launch\): ")
     assert dev.quit() == 0, "shell exits cleanly"
-    prefs = (device_data / "Containers/dev.isim.samples.HelloStoryboards/Library/Preferences/"
+    prefs = (app_container(device_data, "dev.isim.samples.HelloStoryboards") / "Library/Preferences/"
              "dev.isim.samples.HelloStoryboards.plist").read_text(errors="replace")
     assert all(s in page for s in ("text=Display Name", "text=Notifications", "text=Automatic", "text=1.0 (7)")), \
         "Settings: app page from Settings.bundle (localized)"

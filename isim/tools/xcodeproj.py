@@ -269,7 +269,8 @@ class Target:
             'PRODUCT_NAME': self.name, 'CONFIGURATION': configuration,
             'PROJECT_NAME': os.path.splitext(os.path.basename(self.p.xcodeproj))[0],
             'PROJECT_FILE_PATH': self.p.xcodeproj,
-            'SDKROOT': 'iphoneos', 'DEVELOPMENT_LANGUAGE': 'en',
+            # DEVELOPMENT_LANGUAGE: the project's development region, as Xcode sets it ("en" when the project names none)
+            'SDKROOT': 'iphoneos', 'DEVELOPMENT_LANGUAGE': self.p.project.get('developmentRegion') or 'en',
             'PLATFORM_NAME': 'iphonesimulator', 'EFFECTIVE_PLATFORM_NAME': '-iphonesimulator',
             'ARCHS': 'x86_64', 'CURRENT_ARCH': 'x86_64', 'NATIVE_ARCH': 'x86_64',
             'PRODUCT_TYPE': self.product_type,

@@ -55,6 +55,7 @@ NSString *NSTemporaryDirectory_isim(void);
 
 /* device data & system preferences (Runtime.m, Files.m) */
 NSString *isim_data_dir(void);
+NSString *isim_app_data_container(NSString *bundleID);   /* Files.m: an app's data container */
 /* the main bundle's entitlements (<App>.app/archived-expanded-entitlements.xcent, written by isim build from
  * CODE_SIGN_ENTITLEMENTS) and its com.apple.security.application-groups (Ubiquity.m) */
 NSDictionary *isim_entitlements(void);

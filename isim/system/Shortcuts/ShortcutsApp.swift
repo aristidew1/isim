@@ -28,6 +28,12 @@ func dataDir() -> String {
     if let d = getenv("ISIM_DATA") { return String(cString: d) }
     return (String(cString: getenv("HOME")) as NSString).appendingPathComponent(".local/share/isim")
 }
+/// an app's data container in the device data (Containers/Data/Application/<UUID>: runtime/host_containers.c)
+func appDataContainer(_ bundleID: String) -> String {
+    var buf = [CChar](repeating: 0, count: 1100)
+    if isim_container_path("Data/Application", bundleID, &buf, Int32(buf.count)) > 0 { return String(cString: buf) }
+    return (dataDir() as NSString).appendingPathComponent("Containers/\(bundleID)")
+}
 func phraseText(_ template: String, app: String) -> String {
     var s = template.replacingOccurrences(of: "${applicationName}", with: app)
     while let r = s.range(of: "${"), let e = s[r.upperBound...].firstIndex(of: "}") { s.replaceSubrange(r.lowerBound...e, with: "…") }
@@ -63,7 +69,7 @@ func intentTitle(_ i: [String: Any]?) -> String { i?["title"] as? String ?? "" }
 /// the app's relevant shortcuts (INRelevantShortcutStore) relevant now: a date provider's interval holds now; isim has no
 /// daily routine or location signals, so those providers count as relevant
 func relevantNow(_ bundle: String) -> [Suggestion] {
-    let f = (dataDir() as NSString).appendingPathComponent("Containers/\(bundle)/Library/isim/RelevantShortcuts.plist")
+    let f = (appDataContainer(bundle) as NSString).appendingPathComponent("Library/isim/RelevantShortcuts.plist")
     let list = (NSDictionary(contentsOfFile: f)?["shortcuts"] as? [[String: Any]]) ?? []
     let now = Date()
     return list.enumerated().compactMap { i, e in
@@ -81,7 +87,7 @@ func relevantNow(_ bundle: String) -> [Suggestion] {
 /// interactions the app donated (INInteraction.donate) or Siri handled, newest first, one per intent and value; the
 /// app's relevant shortcuts come first
 func loadSuggestions(_ bundle: String) -> [Suggestion] {
-    let f = (dataDir() as NSString).appendingPathComponent("Containers/\(bundle)/Library/isim/Interactions.plist")
+    let f = (appDataContainer(bundle) as NSString).appendingPathComponent("Library/isim/Interactions.plist")
     let list = (NSDictionary(contentsOfFile: f)?["interactions"] as? [[String: Any]]) ?? []
     var out = relevantNow(bundle), seen = Set(out.map(\.title))
     for e in list.reversed() {

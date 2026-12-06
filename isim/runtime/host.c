@@ -262,19 +262,28 @@ static const struct { const char *id, *model; } model_ids[] = {
     { "ipadair13", "iPad14,10" }, { "ipada16", "iPad15,7" }, { "iphoneduo", "iPhone19,4" },
 };
 const char *isim_sysroot(void);
-/* the device's UDID: made once and kept with its data (<isim data>/Library/isim/UDID), like a CoreSimulator device's */
-static void device_udid(char *out, size_t cap) {
+/* the device's UDID: made once and kept with its data (<isim data>/Library/isim/UDID), like a CoreSimulator device's.
+   Its app containers' names derive from it (host_containers.c), so the first process to make it wins: it is written
+   to a file of its own, then linked into place, and a process that loses the race reads the winner's. */
+static int read_udid(const char *path, char *out, size_t cap) {
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    char line[64] = "";
+    int ok = fgets(line, sizeof line, f) && strlen(line) >= 36;
+    fclose(f);
+    if (ok) { line[36] = 0; snprintf(out, cap, "%s", line); }
+    return ok;
+}
+void isim_device_udid(char *out, size_t cap) {
+    static char cached[64];
+    if (cached[0]) { snprintf(out, cap, "%s", cached); return; }
     char dir[1024], path[1100];
     const char *data = getenv("ISIM_DATA"), *home = getenv("HOME");
     if (data && *data) snprintf(dir, sizeof dir, "%s", data);
     else snprintf(dir, sizeof dir, "%s/.local/share/isim", home ? home : "");
     snprintf(path, sizeof path, "%s/Library/isim/UDID", dir);
-    FILE *f = fopen(path, "r");
-    if (f) {
-        char line[64] = "";
-        if (fgets(line, sizeof line, f) && strlen(line) >= 36) { line[36] = 0; snprintf(out, cap, "%s", line); fclose(f); return; }
-        fclose(f);
-    }
+    if (read_udid(path, out, cap)) { snprintf(cached, sizeof cached, "%s", out); return; }
+    FILE *f;
     unsigned char r[16];
     int fd = open("/dev/urandom", O_RDONLY);
     if (fd < 0 || read(fd, r, sizeof r) != sizeof r) for (int i = 0; i < 16; i++) r[i] = (unsigned char)(rand() ^ (i * 37));
@@ -284,14 +293,24 @@ static void device_udid(char *out, size_t cap) {
              r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15]);
     char lib[1100]; snprintf(lib, sizeof lib, "%s/Library", dir); mkdir(dir, 0755); mkdir(lib, 0755);
     snprintf(lib, sizeof lib, "%s/Library/isim", dir); mkdir(lib, 0755);
-    if ((f = fopen(path, "w"))) { fprintf(f, "%s\n", out); fclose(f); }
+    char tmp[1200]; snprintf(tmp, sizeof tmp, "%s.%d", path, (int)getpid());
+    if ((f = fopen(tmp, "w"))) {
+        fprintf(f, "%s\n", out); fclose(f);
+        if (link(tmp, path) == 0) unlink(tmp);
+        else if (errno == EEXIST) { unlink(tmp); read_udid(path, out, cap); }   /* another process made it first: that one */
+        else rename(tmp, path);                    /* a file system without hard links */
+    }
+    snprintf(cached, sizeof cached, "%s", out);
 }
 static void simulator_env(int di, const char *version) {
     const char *model = "iPhone15,4";
     for (size_t i = 0; i < sizeof model_ids / sizeof *model_ids; i++) if (!strcmp(model_ids[i].id, devices[di].id)) model = model_ids[i].model;
     char udid[64], v[300], dir[1024];
-    device_udid(udid, sizeof udid);
+    isim_device_udid(udid, sizeof udid);
     const struct isim_device *d = &devices[di].d;
+    setenv("SIMULATOR_ARCHS", "x86_64", 1);                             /* the architecture isim's simulator runs */
+    snprintf(v, sizeof v, "%lld", (long long)time(NULL)); setenv("SIMULATOR_BOOT_TIME", v, 1);   /* the device boots now */
+    setenv("SIMULATOR_LEGACY_ASSET_SUFFIX", strncmp(devices[di].id, "ipad", 4) ? "iphone" : "ipad", 1);   /* ~iphone / ~ipad */
     setenv("SIMULATOR_MODEL_IDENTIFIER", model, 1);
     setenv("SIMULATOR_DEVICE_NAME", d->name, 1);
     setenv("SIMULATOR_RUNTIME_VERSION", version, 1);
@@ -2598,7 +2617,7 @@ ISIM_GUEST_ABI int isim_sample_main_stack(char *out, int cap);
 ISIM_GUEST_ABI int isim_launch_stack(char *out, int cap);
 #define H(n) { "_" #n, (void *)n, "isim" }
 static const struct shim isim_table[] = {
-    H(isim_log_record), H(isim_log_range), H(isim_log_get), H(isim_process_bytes_written), H(isim_set_container_home), H(isim_signpost_print), H(isim_metric_add), H(isim_metric_max),
+    H(isim_log_record), H(isim_log_range), H(isim_log_get), H(isim_process_bytes_written), H(isim_set_container_home), H(isim_container_path), H(isim_signpost_print), H(isim_metric_add), H(isim_metric_max),
     H(isim_metric_get), H(isim_resource_usage), H(isim_hang_count), H(isim_hang_get), H(isim_diag_set_app), H(isim_diag_app),
     H(isim_diag_process_start), H(isim_sample_thread), H(isim_sample_main_stack), H(isim_launch_stack),
     H(isim_device_metrics), H(isim_set_phone_compatibility_mode), H(isim_os_version), H(isim_display_open), H(isim_frame_begin), H(isim_frame_end), H(isim_time),

@@ -75,7 +75,7 @@
   isim health list                                 the profile, the goals and how many samples of each type
 
 <app> is a bundle identifier, an .app bundle or an installed app's name. Running apps notice changes
-within half a second. Data: ISIM_DATA (~/.local/share/isim)/Containers/<bundle id>/Library/isim/; Wallet: ISIM_DATA/Library/Wallet/; StoreKit purchase
+within half a second. Data: the app's data container, ISIM_DATA (~/.local/share/isim)/Containers/Data/Application/<UUID>/Library/isim/; Wallet: ISIM_DATA/Library/Wallet/; StoreKit purchase
 histories (the device's account, kept when an app is deleted), certificate and offer key: ISIM_DATA/Library/isim/StoreKit/.
 The local Game Center network that isim
 devices on this computer share: ISIM_GAMECENTER (~/.local/share/isim-gamecenter).
@@ -106,7 +106,17 @@ def bundle_id(app):
 
 
 def container(app):
-    return os.path.join(DATA, 'Containers', bundle_id(app))
+    """the app's data container, Containers/Data/Application/<UUID>, as the runtime names it (runtime/host_containers.c)"""
+    bid = bundle_id(app)
+    runtime = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'isim-runtime')
+    try:
+        p = subprocess.run([runtime, '--container', 'Data/Application', bid], env=dict(os.environ, ISIM_DATA=DATA),
+                           capture_output=True, text=True, check=True).stdout.strip()
+        if p:
+            return p
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    return os.path.join(DATA, 'Containers', bid)
 
 
 def write_json(path, obj):

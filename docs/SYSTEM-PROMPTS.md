@@ -35,6 +35,35 @@ as DeviceKit read it to tell the simulator from a device and to name the model):
 | `SIMULATOR_HOST_HOME` | the host user's home |
 | `SIMULATOR_MAINSCREEN_WIDTH`, `_HEIGHT`, `_SCALE` | the screen in pixels and its scale |
 | `SIMULATOR_VERSION_INFO` | `CoreSimulator isim - Device: … - Runtime: iOS … - DeviceType: …` |
+| `SIMULATOR_ARCHS` | `x86_64`: the architecture isim's simulator runs |
+| `SIMULATOR_BOOT_TIME` | when the device booted, in seconds since 1970 (`isim boot`; the run itself for an app run alone) |
+| `SIMULATOR_LEGACY_ASSET_SUFFIX` | `iphone` or `ipad`: the device family's `~iphone` / `~ipad` resource suffix |
+
+The Simulator's other `SIMULATOR_*` variables name CoreSimulator's own files and builds (audio settings, capabilities,
+framebuffer and HID frameworks, log folder, `SIMULATOR_RUNTIME_BUILD_VERSION`, …); isim has none of them and leaves them
+unset rather than invent values.
+
+### App containers
+
+On device data (`ISIM_DATA`, or under `isim boot` / `isim run`), apps are laid out as on Apple's Simulator
+(`runtime/host_containers.c`): an installed app lives in its bundle container,
+`<data>/Containers/Bundle/Application/<UUID>/<App>.app` (`isim install`, and `isim run` before it starts the app;
+`<data>/Applications/` lists the installed apps as links to them), and its data in
+`<data>/Containers/Data/Application/<UUID>/` (an app extension's: `Containers/Data/PluginKitPlugin/<UUID>/`). A UUID
+stays the same for a bundle identifier on a device (a version 5 UUID of the device's UDID, the container class and the
+bundle identifier); `isim-runtime --container CLASS BUNDLE_ID` prints the path. Each container holds
+`.com.apple.mobile_container_manager.metadata.plist` naming its app (`MCMMetadataIdentifier`). App processes start
+with Apple's environment for them:
+
+| Variable | Value |
+|---|---|
+| `CFFIXED_USER_HOME` | the app's data container: `NSHomeDirectory()` |
+| `TMPDIR` | its `tmp` folder: `NSTemporaryDirectory()` is `$TMPDIR/` |
+
+`ISIM_HOME=DIR` stands for the data container (a manual override). Without device data (`isim run --headless` without
+`ISIM_DATA`) the app runs where it is, with a scratch home in the host's temporary folder. Device data of isim 0.36 and
+older kept an app's data in `<data>/Containers/<bundle id>`: it moves to the app's data container the first time that
+container is looked up.
 
 ## Biometrics
 

@@ -544,6 +544,10 @@ long isim_log_range(long *_Nullable first);
 long long isim_process_bytes_written(void);
 /* the app container NSHomeDirectory settled on (libSystem's confstr answers _CS_DARWIN_USER_* from it) */
 void isim_set_container_home(const char *path);
+/* an app's container in the device data, laid out like Apple's Simulator: cls "Data/Application" (its data container),
+   "Bundle/Application" (where it is installed) or "Data/PluginKitPlugin" (an app extension's data); writes the path,
+   returns its length or -1. The folder may not exist yet (runtime/host_containers.c) */
+int isim_container_path(const char *cls, const char *bundle_id, char *out, int cap);
 int isim_log_get(long seq, double *date, int *meta, uint64_t *ids, char *_Nullable *_Nonnull strs);
 void isim_signpost_print(const char *subsystem, const char *category, int sptype, uint64_t spid, const char *name, const char *msg);
 void isim_metric_add(const char *key, double v);

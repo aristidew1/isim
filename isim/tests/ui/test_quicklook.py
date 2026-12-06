@@ -7,6 +7,7 @@ import shutil
 import subprocess
 
 import pytest
+from isimtest import app_container
 
 APP = "dev.isim.samples.HelloQuickLook"
 
@@ -14,7 +15,7 @@ APP = "dev.isim.samples.HelloQuickLook"
 @pytest.mark.os_matrix
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="the video needs ffmpeg")
 def test_quicklook(launch, device_data):
-    docs = device_data / "Containers" / APP / "Documents"
+    docs = app_container(device_data, APP) / "Documents"
     docs.mkdir(parents=True, exist_ok=True)
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x240:r=30:d=2", "-f", "lavfi",
                     "-i", "sine=f=440:d=2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(docs / "5-clip.mp4")],

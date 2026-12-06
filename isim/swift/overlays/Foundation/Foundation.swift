@@ -458,8 +458,10 @@ extension String {
   }
   @_disfavoredOverload   // a string literal argument means String.LocalizationValue, as on Apple platforms
   public init(localized resource: LocalizedStringResource) {
-    // the key looked up; the default value carries the interpolated arguments
-    let format = resource.bundle._bundle.localizedString(forKey: resource.key, value: resource.defaultValue.key, table: resource.table)
+    // the key looked up in the bundle's localization for the resource's locale (as on Apple platforms, a resource made
+    // with a French locale resolves to the French string); the default value carries the interpolated arguments
+    let format = resource.bundle._bundle._isim_localizedString(forKey: resource.key, value: resource.defaultValue.key,
+                                                                table: resource.table, localization: resource.locale.identifier)
     self = resource.defaultValue.resolve(resource.defaultValue.expandingPlurals(format))
   }
 }

@@ -795,6 +795,14 @@ def exclusive(key: str):
             fcntl.flock(f, fcntl.LOCK_UN)
 
 
+def app_container(data: Path, bundle_id: str, cls: str = "Data/Application") -> Path:
+    """An app's container in device data, as Apple's Simulator lays them out (runtime/host_containers.c): its data
+    (Containers/Data/Application/<UUID>) or where it is installed (cls "Bundle/Application"). It may not exist yet."""
+    p = subprocess.run([str(ROOT / "out" / "bin" / "isim-runtime"), "--container", cls, bundle_id],
+                       env=dict(os.environ, ISIM_DATA=str(data)), capture_output=True, text=True, check=True)
+    return Path(p.stdout.strip())
+
+
 def install_apps(data: Path, *names: str):
     """`isim install` apps (names in out/apps) on the device data `data` (for App(None, ...): `isim boot`)."""
     p = subprocess.run([str(ISIM), "install", *(str(APPS / f"{n}.app") for n in names)],

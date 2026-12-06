@@ -898,8 +898,9 @@ static void ch_scan_apps(void) {
 /* why iOS would show no alert for a push to this app (its notification permission, kept in its preferences like
    UNUserNotificationCenter does), or NULL when it may */
 static const char *ch_push_blocked(const char *bundle) {
-    char rel[600], p[1200]; snprintf(rel, sizeof rel, "Containers/%s/Library/Preferences/%s.plist", bundle, bundle);
-    ch_data_path(p, sizeof p, rel);
+    char c[1100], p[1500];
+    if (isim_container_path("Data/Application", bundle, c, sizeof c) < 0) return NULL;
+    snprintf(p, sizeof p, "%s/Library/Preferences/%s.plist", c, bundle);
     size_t n = 0; char *x = ch_slurp(p, &n);
     int status = 0;
     const char *k = x ? strstr(x, "<key>_ISIMNotificationAuthorization</key>") : NULL;

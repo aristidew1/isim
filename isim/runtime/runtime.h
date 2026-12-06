@@ -23,6 +23,11 @@ const struct shim *host_lib_lookup(const struct host_lib *lib, const char *name)
 void *isim_lookup_symbol(const char *mangled_name); /* flat lookup over images + host libs */
 const char *isim_main_executable_path(void);
 const char *isim_container_home(void);          /* host_os.c: the app container, "" until Foundation says */
+/* app containers in the device data, laid out like Apple's Simulator (host_containers.c) */
+ISIM_GUEST_ABI int isim_container_path(const char *cls, const char *bundle_id, char *out, int cap);
+int isim_container_make(const char *path, const char *bundle_id);
+void isim_app_container_env(const char *exe);   /* CFFIXED_USER_HOME, TMPDIR of an app process */
+int isim_container_command(int argc, char **argv);
 const char *isim_image_path_for_address(const void *addr);
 void isim_fatal(const char *fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));
 /* stacks and symbols (loader.c): a thread's stack sampled from a signal; a pc as its image, symbol and offsets */

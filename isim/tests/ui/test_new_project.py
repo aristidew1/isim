@@ -64,8 +64,10 @@ def test_new_swiftui(tmp_path, launch):
     info = plistlib.loads((app / "Info.plist").read_bytes())
     assert info["CFBundleIdentifier"] == "com.example.Hello" and info["MinimumOSVersion"] == "17.0"
     assert (info["CFBundleShortVersionString"], info["CFBundleVersion"]) == ("1.0", "1"), "MARKETING_VERSION, CURRENT_PROJECT_VERSION"
-    assert info["UILaunchScreen"] == {}, "INFOPLIST_KEY_UILaunchScreen_Generation: an empty launch screen, like Xcode"
-    assert info["UIApplicationSceneManifest"] == {"UIApplicationSupportsMultipleScenes": True}
+    # what Xcode 26.3 writes for the _Generation keys (read from the Info.plist of apps it built)
+    assert info["UILaunchScreen"] == {"UILaunchScreen": {}}, "INFOPLIST_KEY_UILaunchScreen_Generation: an empty launch screen"
+    assert info["UIApplicationSceneManifest"] == {"UIApplicationSupportsMultipleScenes": True, "UISceneConfigurations": {}}
+    assert info["LSRequiresIPhoneOS"] is True and info["CFBundleDevelopmentRegion"] == "en" and (app / "PkgInfo").read_bytes() == b"APPL????"
     assert "UILaunchScreen_Generation" not in info and "UIApplicationSceneManifest_Generation" not in info
     assert info["UISupportedInterfaceOrientations~iphone"] == ORIENTATIONS and info["UIDeviceFamily"] == [1, 2]
     colors = json.loads((app / "isim-assets.json").read_text())["colors"]

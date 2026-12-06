@@ -34,7 +34,7 @@ from datetime import datetime
 import pytest
 from PIL import Image
 
-from isimtest import ISIM, visible
+from isimtest import ISIM, app_container, visible
 
 APP = "dev.isim.samples.HelloStore"
 ENV = {"ISIM_STOREKIT_TIME_RATE": "month=4"}
@@ -436,7 +436,7 @@ def test_store_billing(launch, device_data, tmp_path):
     assert app.quit() == 0
 
     # the purchase history belongs to the device's account: deleting the app keeps it; sync restores
-    shutil.rmtree(device_data / "Containers" / APP)
+    shutil.rmtree(app_container(device_data, APP))
     app = launch("HelloStore", env=env)
     app.wait_log(r"entitlements: \[dev\.isim\.store\.plus\.monthly\]")
     app.wait_tap_id("sync")

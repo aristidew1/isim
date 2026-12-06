@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # isim — iOS simulator for Linux (research prototype).
 #   isim boot [device options]   start the simulated device on its home screen (installed apps + Settings)
-#   isim install <App.app>...    install apps on the device (shown on the home screen)
+#   isim install <App.app>...    install apps on the device (shown on the home screen), each in its bundle container
+#                                (Containers/Bundle/Application/<UUID>/, like Apple's Simulator; data: Containers/Data/...)
 #   isim uninstall <name|bundle id>   remove an installed app (and its data container)
 #   isim apps                    list installed apps
 #   isim reset                   erase the device: installed apps, app data and settings
@@ -266,6 +267,31 @@ llvm_tool() {   # the first $1 on PATH that is not a Swift toolchain's
   return 1
 }
 plist_get() { python3 -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1],"rb")).get(sys.argv[2],""))' "$1" "$2"; }
+# App containers, laid out like Apple's Simulator (runtime/host_containers.c): an installed app lives in its bundle
+# container, $DATA/Containers/Bundle/Application/<UUID>/<App>.app (the device's Applications/ folder links to it), its
+# data in Containers/Data/Application/<UUID>; a UUID stays the same for a bundle identifier on a device.
+container_of() {   # container_of CLASS BUNDLE_ID [--create]: the path of an app's container in the device data
+  ISIM_DATA=$DATA "$BIN/isim-runtime" --container "$@"
+}
+install_bundle() {   # install_bundle APP: copies the app into its bundle container (like simctl install); prints where
+  local app=$1 id c dst
+  id=$(plist_get "$app/Info.plist" CFBundleIdentifier)
+  [ -n "$id" ] || { echo "isim: $(basename "$app") has no CFBundleIdentifier" >&2; return 1; }
+  c=$(container_of Bundle/Application "$id" --create) || return 1
+  dst=$c/$(basename "$app")
+  # (an unchanged app is left as it is: another run of it may be using it)
+  if [ "$(readlink -f -- "$app")" != "$(readlink -f -- "$dst")" ] && ! diff -rq --no-dereference -- "$app" "$dst" >/dev/null 2>&1; then
+    find "$c" -mindepth 1 -maxdepth 1 -name '*.app' -exec rm -rf {} +    # the app installed before (also under another name)
+    cp -a --reflink=auto -- "$app" "$dst"
+  fi
+  echo "$dst"
+}
+link_installed() {   # link_installed APP INSTALLED: the device's list of installed apps (Applications/) links to it
+  local entry=$DATA/Applications/$(basename "$1")
+  mkdir -p "$DATA/Applications"
+  [ "$(readlink -- "$entry" 2>/dev/null)" = "$2" ] && return 0
+  rm -rf -- "$entry"; ln -s -- "$2" "$entry"
+}
 app_device_families() {
   python3 -c 'import plistlib,sys; v=plistlib.load(open(sys.argv[1],"rb")).get("UIDeviceFamily"); print(" ".join(map(str,v)) if isinstance(v,list) else "")' "$1/Info.plist"
 }
@@ -512,8 +538,8 @@ case "$cmd" in
     for app in "$@"; do
       [ -f "$app/Info.plist" ] || { echo "isim install: $app is not an app bundle" >&2; exit 1; }
       validate_app_device "$app" || exit 1
-      dst=$DATA/Applications/$(basename "$app")
-      rm -rf "$dst"; cp -a "$app" "$dst"
+      dst=$(install_bundle "$app") || exit 1
+      link_installed "$app" "$dst"
       echo "installed $(plist_get "$app/Info.plist" CFBundleDisplayName || true) ($(plist_get "$app/Info.plist" CFBundleIdentifier)) -> $dst"
       appclip_note "$app"
     done ;;
@@ -523,7 +549,12 @@ case "$cmd" in
       [ -d "$app" ] || continue
       id=$(plist_get "$app/Info.plist" CFBundleIdentifier)
       if [ "$id" = "$want" ] || [ "$(basename "$app" .app)" = "$want" ] || [ "$(plist_get "$app/Info.plist" CFBundleDisplayName)" = "$want" ]; then
-        rm -rf "$app" "$DATA/Containers/$id"; echo "uninstalled $id"; exit 0
+        real=$(readlink -f -- "$app")
+        rm -rf -- "$app"
+        case "$real" in "$DATA"/Containers/Bundle/Application/*/*.app) rm -rf -- "$(dirname -- "$real")" ;; esac
+        data=$(container_of Data/Application "$id" 2>/dev/null) && [ -n "$data" ] && rm -rf -- "$data"
+        case "$id" in ""|Bundle|Data|Shared) ;; *) rm -rf -- "$DATA/Containers/$id" ;; esac    # (isim 0.36's layout)
+        echo "uninstalled $id"; exit 0
       fi
     done
     echo "isim uninstall: '$want' is not installed" >&2; exit 1 ;;
@@ -563,12 +594,17 @@ case "$cmd" in
     if [ -d "$app" ] && [ -z "${ISIM_HEADLESS:-}" ] && [ -z "${ISIM_STANDALONE:-}" ]; then
       # like Xcode: install the app, boot the device and open the app over the home screen
       # (launch arguments apply to this launch; ISIM_STANDALONE=1 runs the app alone, without the home screen)
-      mkdir -p "$DATA/Applications"
-      dst=$DATA/Applications/$(basename "$app")
-      if [ "$(readlink -f "$app")" != "$(readlink -f "$dst")" ]; then rm -rf "$dst"; cp -a "$app" "$dst"; fi
+      dst=$(install_bundle "$app") || exit 1        # the app runs from its bundle container; the home screen lists it
+      link_installed "$app" "$dst"
       export ISIM_DATA=$DATA ISIM_SYSTEM_APPS=$SDK/Applications ISIM_APPS=$DATA/Applications
       exec "$BIN/isim-runtime" --root "$SDK" --shell "$SDK/Applications/SpringBoard.app" "$SDK/Applications/SpringBoard.app/SpringBoard" \
         --open "$dst" "$dst/$name" "$@"
+    fi
+    if [ -d "$app" ] && [ -n "${ISIM_DATA:-}" ]; then
+      # the app alone on device data (headless, ISIM_STANDALONE): installed in its bundle container first and run from
+      # there, as Xcode runs an app on the Simulator (without device data the app runs where it is, with scratch data)
+      if installed=$(install_bundle "$app"); then exe=$installed/$name
+      else echo "isim: running $(basename "$app") where it is" >&2; fi
     fi
     exec "$BIN/isim-runtime" --root "$SDK" "$exe" "$@" ;;
   debug)     # isim debug [lldb options] [run options] <App.app|binary> [args...] | --attach PID: LLDB with isim's support

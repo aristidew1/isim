@@ -19,16 +19,19 @@ What it does per target (dependencies first, also across the projects of a works
     loaded through @rpath), static libraries (.a) and static frameworks, dynamic libraries, resource bundles,
     and unit-test / UI-test bundles (.xctest; run them with `isim test`)
   * compiles Swift sources with `isim swiftc` (whole-module) and C/ObjC/C++ sources with `isim cc`;
-    mixed targets: bridging headers (SWIFT_OBJC_BRIDGING_HEADER), the generated <Module>-Swift.h header,
-    frameworks import their own ObjC headers (umbrella header) into Swift
+    mixed targets: bridging headers (SWIFT_OBJC_BRIDGING_HEADER), the generated <Module>-Swift.h header (every Swift
+    target, in DerivedSources or SWIFT_OBJC_INTERFACE_HEADER_DIR; frameworks also install it in Headers), frameworks
+    import their own ObjC headers (umbrella header) into Swift
   * incremental: a compile whose command and inputs (sources, headers, imported modules, the SDK, as the compiler
     lists them) did not change since it last ran in OUTDIR is skipped; ISIM_BUILD_INCREMENTAL=0 compiles everything
   * build settings: project/target configurations, .xcconfig files (#include, $(inherited), conditional
     settings), $(VAR) expansion, SETTING=VALUE overrides on the command line; schemes pick the targets
   * links the product (apps: MH_EXECUTE; app extensions: entry point _NSExtensionMain; frameworks:
     install name @rpath/Name.framework/Name; test bundles: MH_BUNDLE with -bundle_loader for hosted tests)
-  * Info.plist: expands $(VARS) from build settings, applies INFOPLIST_KEY_*, sets MinimumOSVersion; a generated one
-    (GENERATE_INFOPLIST_FILE) gets the versions from MARKETING_VERSION / CURRENT_PROJECT_VERSION, like Xcode
+  * Info.plist: expands $(VARS) from build settings, applies INFOPLIST_KEY_*, sets MinimumOSVersion and DTPlatformName;
+    a generated one (GENERATE_INFOPLIST_FILE) gets the versions from MARKETING_VERSION / CURRENT_PROJECT_VERSION,
+    CFBundleDevelopmentRegion (the project's development region) and, for applications, LSRequiresIPhoneOS, like
+    Xcode; applications get a PkgInfo file
   * resources: .xcstrings -> <lang>.lproj/<Table>.strings, .strings/.lproj copied,
     .xcassets -> <bundle>/isim-assets.json + images (isim's asset format; NOT Apple's Assets.car),
     .storyboard / .xib -> <Name>.storyboardc / <Name>.nib (isim's IB archive format, NOT Apple's compiled
@@ -60,10 +63,12 @@ What it does per target (dependencies first, also across the projects of a works
     Compile Sources runs before compiling; its .swift/.m/.c outputs are compiled), with Xcode's environment (build
     settings, SCRIPT_INPUT_FILE_n, SCRIPT_INPUT_FILE_LIST_n for .xcfilelists, ...), skipped when their outputs are
     newer than their inputs, deployment-only phases only with DEPLOYMENT_POSTPROCESSING=YES; a failing script fails
-    the build. -skip-script-phases skips them all (scripts calling macOS-only tools). CocoaPods' "[CP]" phases are
+    the build. isim's `ditto` (tools/ditto.py) is first on their PATH. -skip-script-phases skips them all (scripts
+    calling other macOS-only tools). CocoaPods' "[CP]" phases are
     replaced by isim's own embedding of the frameworks and resource bundles the Pods project builds
 
-It never writes Xcode/SDK identity keys (DTXcode, DTSDKName, ...): products are honest isim builds.
+It never writes Xcode/SDK identity keys (DTXcode, DTXcodeBuild, DTSDKName, DTSDKBuild, DTPlatformVersion, DTPlatformBuild,
+DTCompiler, BuildMachineOSBuild): products are honest isim builds.
 """
 import argparse
 import json
@@ -2060,10 +2065,16 @@ def make_info_plist(target, settings, bundle, extra_localizations, package_type=
                     info.setdefault(GENERATED_KEYS[key][0], GENERATED_KEYS[key][1]())
                 continue
             info.setdefault(key, {'YES': True, 'NO': False}.get(v, v) if isinstance(v, str) else v)
-    if settings.get('GENERATE_INFOPLIST_FILE') == 'YES':   # Xcode always writes the versions into a generated Info.plist
-        for key, setting in (('CFBundleShortVersionString', 'MARKETING_VERSION'), ('CFBundleVersion', 'CURRENT_PROJECT_VERSION')):
+    if settings.get('GENERATE_INFOPLIST_FILE') == 'YES':
+        # the keys Xcode writes into a generated Info.plist (swift-build's InfoPlistProcessor, defaultInfoPlistContent):
+        # the versions, the development region (DEVELOPMENT_LANGUAGE: the project's developmentRegion) and, for iOS
+        # applications, LSRequiresIPhoneOS
+        for key, setting in (('CFBundleShortVersionString', 'MARKETING_VERSION'), ('CFBundleVersion', 'CURRENT_PROJECT_VERSION'),
+                             ('CFBundleDevelopmentRegion', 'DEVELOPMENT_LANGUAGE')):
             if settings.get(setting):
                 info.setdefault(key, str(settings[setting]))
+        if package_type == 'APPL':
+            info.setdefault('LSRequiresIPhoneOS', True)
     info.setdefault('CFBundleExecutable', settings['EXECUTABLE_NAME'])
     info.setdefault('CFBundleIdentifier', settings.get('PRODUCT_BUNDLE_IDENTIFIER', ''))
     info.setdefault('CFBundleName', settings['PRODUCT_NAME'])
@@ -2071,25 +2082,41 @@ def make_info_plist(target, settings, bundle, extra_localizations, package_type=
     if package_type:
         info.setdefault('CFBundlePackageType', package_type)
     info['MinimumOSVersion'] = settings.get('IPHONEOS_DEPLOYMENT_TARGET', '15.0')
+    # the platform's keys (Xcode adds its platform's AdditionalInfo): the platform built for, iphonesimulator. Its SDK,
+    # Xcode and build-machine keys (DTSDKName, DTSDKBuild, DTPlatformVersion, DTPlatformBuild, DTXcode, DTXcodeBuild,
+    # DTCompiler, BuildMachineOSBuild) are left out: they would name Apple's SDK and tools, which built nothing here
     info['CFBundleSupportedPlatforms'] = ['iPhoneSimulator']
+    info.setdefault('DTPlatformName', settings.get('PLATFORM_NAME') or 'iphonesimulator')
     if 'TARGETED_DEVICE_FAMILY' in settings:
         info['UIDeviceFamily'] = [int(x) for x in str(settings['TARGETED_DEVICE_FAMILY']).split(',') if x.strip()]
     if settings.get('ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME'):
-        info['ISIMGlobalAccentColorName'] = settings['ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME']   # isim-private key
-    if extra_localizations and 'CFBundleLocalizations' not in info:
-        info['CFBundleLocalizations'] = sorted(extra_localizations)
+        # what actool adds for --accent-color (UIKit reads it for the app's default tint)
+        info['NSAccentColorName'] = settings['ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME']
+    # (no CFBundleLocalizations: like Xcode's, the bundle's localizations are its .lproj folders)
     info['ISIMBuild'] = {'tool': 'isim build', 'configuration': settings['CONFIGURATION'],
                          'note': 'Built on Linux by isim with a self-authored SDK; not an Xcode build.'}
     with open(os.path.join(bundle, 'Info.plist'), 'wb') as f:
         plistlib.dump(info, f)
+    # PkgInfo: the package type and signature (CFBundleSignature, "????" when there is none), as Xcode writes it for
+    # applications (GENERATE_PKGINFO_FILE defaults to YES for application targets)
+    pkginfo = os.path.join(bundle, 'PkgInfo')
+    if str(settings.get('GENERATE_PKGINFO_FILE', 'YES' if package_type == 'APPL' else 'NO')).upper() == 'YES':
+        four = lambda v: v if isinstance(v, str) and len(v.encode('mac_roman', 'replace')) == 4 else '????'
+        with open(pkginfo, 'wb') as f:
+            f.write((four(info.get('CFBundlePackageType')) + four(info.get('CFBundleSignature'))).encode('mac_roman', 'replace'))
+    elif os.path.exists(pkginfo):
+        os.remove(pkginfo)
     return info
 
 
 
 # INFOPLIST_KEY_<Key>_Generation = YES (Xcode's iOS App template): the Info.plist key Xcode generates in its place
+# (the values Xcode 26.3 writes, as read from the Info.plist of apps it built: UISceneConfigurations is there, empty,
+# and the launch screen dictionary holds an empty UILaunchScreen dictionary, which gives the system background)
 GENERATED_KEYS = {
-    'UIApplicationSceneManifest_Generation': ('UIApplicationSceneManifest', lambda: {'UIApplicationSupportsMultipleScenes': True}),
-    'UILaunchScreen_Generation': ('UILaunchScreen', dict),     # an empty launch screen: the system background
+    'UIApplicationSceneManifest_Generation': ('UIApplicationSceneManifest',
+                                              lambda: {'UIApplicationSupportsMultipleScenes': True, 'UISceneConfigurations': {}}),
+    'UILaunchScreen_Generation': ('UILaunchScreen', lambda: {'UILaunchScreen': {}}),
 }
 
 
@@ -2195,6 +2222,17 @@ class Builder:
         if pkg:
             s.setdefault('PRODUCT_BUNDLE_PACKAGE_TYPE', pkg)        # (Xcode's, for Info.plists that use it)
         return s
+
+    @staticmethod
+    def swift_objc_header(s):
+        """The Objective-C header Xcode generates for a Swift target (swift-build's generatedObjectiveCHeaderOutputPath):
+        none when SWIFT_OBJC_INTERFACE_HEADER_NAME is empty, else in SWIFT_OBJC_INTERFACE_HEADER_DIR when set, else in
+        DERIVED_FILE_DIR. (Xcode writes a framework's installed header straight into its Headers; isim writes it here
+        and copies it there.)"""
+        name = s.get('SWIFT_OBJC_INTERFACE_HEADER_NAME', '')
+        if not name:
+            return None
+        return os.path.join(s.get('SWIFT_OBJC_INTERFACE_HEADER_DIR') or s['DERIVED_FILE_DIR'], name)
 
     def swift_opt_flags(self, s=None):
         level = (s or {}).get('SWIFT_OPTIMIZATION_LEVEL') or ('-Onone' if self.configuration == 'Debug' else '-O')
@@ -2488,8 +2526,12 @@ class Builder:
                 if is_framework:
                     os.makedirs(os.path.dirname(mod_out), exist_ok=True)
                 cmd += ['-emit-module', '-emit-module-path', mod_out]
-            if (csrc or is_framework) and str(s.get('SWIFT_INSTALL_OBJC_HEADER', 'YES')) == 'YES':
-                swift_header = os.path.join(derived, s['SWIFT_OBJC_INTERFACE_HEADER_NAME'])
+            swift_header = self.swift_objc_header(s)
+            if swift_header:
+                # every Swift target gets its generated Objective-C header, like Xcode (swift-build's SwiftCompiler emits
+                # it whenever SWIFT_OBJC_INTERFACE_HEADER_NAME is not empty, whatever the product type);
+                # SWIFT_INSTALL_OBJC_HEADER only decides whether a framework installs it in its Headers (below)
+                os.makedirs(os.path.dirname(swift_header), exist_ok=True)
                 cmd += ['-emit-objc-header-path', swift_header]
                 if '-emit-module' not in cmd:            # else swiftc leaves a temporary <Module>-1.swiftmodule in the cwd
                     cmd += ['-emit-module', '-emit-module-path', os.path.join(objdir, module + '.swiftmodule')]
@@ -2513,6 +2555,14 @@ class Builder:
             objs.append(obj)
             if is_framework and '-emit-module' in cmd:
                 shutil.copytree(os.path.join(objdir, 'Modules'), os.path.join(path, 'Modules'), dirs_exist_ok=True)
+            if is_framework and swift_header and str(s.get('SWIFT_INSTALL_OBJC_HEADER', 'YES')) == 'YES' \
+                    and os.path.exists(swift_header):
+                # installed in the framework's public headers before its Objective-C sources compile, so they (and
+                # its consumers) import it as <Module/Module-Swift.h>, as with Xcode
+                os.makedirs(os.path.join(path, 'Headers'), exist_ok=True)
+                shutil.copy2(swift_header, os.path.join(path, 'Headers'))
+            elif is_framework:
+                swift_header = None                     # not installed: no Swift submodule in the module map
         cc_base = common_cc + ['-I', derived] + deps['cc_flags'] + [f'-D{d}' for d in defs]
         if s.get('CLANG_ENABLE_OBJC_ARC', 'YES') != 'YES':
             cc_base.append('-fno-objc-arc')
@@ -2610,9 +2660,6 @@ class Builder:
                 link_result['link'].append(path)
                 link_result['embed'].append(path)
         if is_framework:
-            if swift_header and os.path.exists(swift_header):
-                os.makedirs(os.path.join(path, 'Headers'), exist_ok=True)
-                shutil.copy2(swift_header, os.path.join(path, 'Headers'))
             if s.get('MODULEMAP_FILE'):
                 mm = s['MODULEMAP_FILE']
                 os.makedirs(os.path.join(path, 'Modules'), exist_ok=True)
@@ -2624,10 +2671,8 @@ class Builder:
                 write_if_changed(mmap, self.module_map_body(module, path, public_headers, swift_header if swift_header and os.path.exists(swift_header) else None))
                 shutil.copy2(mmap, os.path.join(path, 'Modules', 'module.modulemap'))
             link_result['swift_flags'] += ['-F', out]
-        elif kind == 'static' and swift_header and os.path.exists(swift_header):
-            inc = os.path.join(out, 'include', product_name)
-            os.makedirs(inc, exist_ok=True)
-            shutil.copy2(swift_header, inc)
+        # (a static library's generated header stays in its DerivedSources, as with Xcode: projects copy it where their
+        # Objective-C importers look, e.g. XcodeGen's "Copy Swift Objective-C Interface Header" phase with ditto)
         inc = os.path.join(out, 'include', product_name)
         if kind == 'static' and s.get('DEFINES_MODULE') == 'YES' and not swift and os.path.isdir(inc):
             # an ObjC/C static library that defines a module: a module map over its installed public headers
@@ -2910,6 +2955,18 @@ class Builder:
             return
         log(f'{target.name}: "{ph["name"]}" skipped: a CocoaPods phase isim does not replace')
 
+    def script_tools(self):
+        """A folder, first on script phases' PATH, with the macOS command-line tools isim provides for build scripts:
+        ditto (tools/ditto.py)."""
+        d = os.path.join(self.outdir, 'obj', 'isim-script-tools')
+        os.makedirs(d, exist_ok=True)
+        for tool, script in (('ditto', 'ditto.py'),):
+            path = os.path.join(d, tool)
+            write_if_changed(path, f'#!/bin/sh\n# isim build: macOS\'s {tool} for script phases ({script})\n'
+                                   f'exec {shlex.quote(sys.executable)} {shlex.quote(os.path.join(BIN, script))} "$@"\n')
+            os.chmod(path, 0o755)
+        return d
+
     def run_script_phase(self, target, s, ph, title, kind):
         root = target.p.root
         tmp = s.get('TARGET_TEMP_DIR') or os.path.join(self.outdir, 'obj', target.name)
@@ -2942,6 +2999,7 @@ class Builder:
         all_out = outputs + out_listed
         env = dict(os.environ)
         env.update({k: str(v) for k, v in s.items()})
+        env['PATH'] = self.script_tools() + os.pathsep + env.get('PATH', '')
         env.setdefault('ACTION', 'install' if str(s.get('DEPLOYMENT_POSTPROCESSING', 'NO')).upper() == 'YES' else 'build')
         env.setdefault('BUILD_DIR', self.outdir)
         env.setdefault('BUILD_ROOT', self.outdir)
