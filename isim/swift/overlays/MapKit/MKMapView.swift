@@ -752,7 +752,7 @@ final class _MKAttributionView: UIView {
     open func dequeueReusableAnnotationView(withIdentifier identifier: String, for annotation: MKAnnotation) -> MKAnnotationView {
         if let v = dequeueReusableAnnotationView(withIdentifier: identifier) { v.annotation = annotation; return v }
         guard let cls = _registered[identifier] else {
-            NSException(name: "NSInternalInconsistencyException", reason: "unable to dequeue an annotation view with identifier \(identifier) - must register a class", userInfo: nil).raise()
+            NSException(name: .internalInconsistencyException, reason: "unable to dequeue an annotation view with identifier \(identifier) - must register a class", userInfo: nil).raise()
         }
         return cls.init(annotation: annotation, reuseIdentifier: identifier)
     }

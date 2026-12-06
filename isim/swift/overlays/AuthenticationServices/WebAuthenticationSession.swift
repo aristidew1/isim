@@ -85,7 +85,7 @@ public struct ASWebAuthenticationSessionError: Error, CustomNSError, Hashable, L
     open func start() -> Bool {
         guard state == .idle else { return false }
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
-            NSException(name: "NSInvalidArgumentException", reason: "The provided scheme is not valid. A scheme should not include special characters such as \":\" or \"/\".", userInfo: nil).raise()
+            NSException(name: .invalidArgumentException, reason: "The provided scheme is not valid. A scheme should not include special characters such as \":\" or \"/\".", userInfo: nil).raise()
         }
         guard let provider = presentationContextProvider else {
             finish(nil, ASWebAuthenticationSessionError(.presentationContextNotProvided)); return false

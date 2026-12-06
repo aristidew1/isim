@@ -48,6 +48,8 @@ extension Range where Bound == String.Index {
 
 // MARK: String search and replace (Foundation's NSString API)
 extension StringProtocol {
+    /// A new string made by appending a given string to this one (NSString's stringByAppendingString:).
+    public func appending<T: StringProtocol>(_ aString: T) -> String { String(self) + String(aString) }
     public func range<T: StringProtocol>(of aString: T, options mask: String.CompareOptions = [], range searchRange: Range<String.Index>? = nil, locale: Locale? = nil) -> Range<String.Index>? {
         let s = String(self)
         let ns = s as NSString

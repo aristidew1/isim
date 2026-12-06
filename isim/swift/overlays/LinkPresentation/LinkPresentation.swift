@@ -163,7 +163,7 @@ enum _LPPage {
         lock.lock()
         if started {
             lock.unlock()
-            NSException(name: "NSInternalInconsistencyException",
+            NSException(name: .internalInconsistencyException,
                         reason: "Trying to start fetching on an LPMetadataProvider that has already started. LPMetadataProvider is a one-shot object.").raise()
         }
         started = true

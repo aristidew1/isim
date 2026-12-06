@@ -163,7 +163,7 @@ extension WKWebView {
     open dynamic func resumeDownload(fromResumeData resumeData: Data, completionHandler: @escaping (WKDownload) -> Void) {
         guard let o = (try? PropertyListSerialization.propertyList(from: resumeData, options: [], format: nil)) as? [String: Any],
               let s = o["NSURLDownloadURL"] as? String, let u = URL(string: s) else {
-            NSException(name: "NSInvalidArgumentException", reason: "Invalid resume data", userInfo: nil).raise()
+            NSException(name: .invalidArgumentException, reason: "Invalid resume data", userInfo: nil).raise()
         }
         let req = _WKEngine.shared.newRequestID()
         if let p = o["NSURLDownloadPath"] as? String { _WKDownloads.resumeDestinations[req] = URL(fileURLWithPath: p) }

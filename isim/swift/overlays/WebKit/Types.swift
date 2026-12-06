@@ -135,7 +135,7 @@ public struct WKDataDetectorTypes: OptionSet, Sendable {
     public final func setURLSchemeHandler(_ urlSchemeHandler: WKURLSchemeHandler?, forURLScheme urlScheme: String) {
         let s = urlScheme.lowercased()
         if ["http", "https", "file", "data", "about", "blob", "javascript", "ws", "wss"].contains(s) {
-            NSException(name: "NSInvalidArgumentException", reason: "'\(urlScheme)' is a URL scheme that WKWebView handles natively", userInfo: nil).raise()
+            NSException(name: .invalidArgumentException, reason: "'\(urlScheme)' is a URL scheme that WKWebView handles natively", userInfo: nil).raise()
         }
         _schemeHandlers[s] = urlSchemeHandler
     }
@@ -303,7 +303,7 @@ public struct WKDataDetectorTypes: OptionSet, Sendable {
     }
     private func addHandler(_ h: AnyObject, world: WKContentWorld, name: String, reply: Bool) {
         if _handlers.contains(where: { $0.name == name && $0.world === world }) {
-            NSException(name: "NSInvalidArgumentException", reason: "Attempt to add script message handler with name '\(name)' when one already exists.", userInfo: nil).raise()
+            NSException(name: .invalidArgumentException, reason: "Attempt to add script message handler with name '\(name)' when one already exists.", userInfo: nil).raise()
         }
         let entry = Handler(name: name, world: world, handler: h, withReply: reply)
         _handlers.append(entry)

@@ -275,7 +275,7 @@ enum _SFCompass {
     public init(url URL: URL, configuration: Configuration) {
         let scheme = URL.scheme?.lowercased() ?? ""
         guard scheme == "http" || scheme == "https" else {
-            NSException(name: "NSInvalidArgumentException",
+            NSException(name: .invalidArgumentException,
                         reason: "The specified URL has an unsupported scheme. Only HTTP and HTTPS URLs are supported.", userInfo: nil).raise()
         }
         _url = URL
