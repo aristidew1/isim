@@ -608,6 +608,17 @@ static void testDynamicClasses(void) {
         CHECK(objc_getAssociatedObject(owner, &kRetained) == nil && objc_getAssociatedObject(owner, &kCopied) == nil);
     }
     CHECK(removedValue == nil);                                                     // the removed association released its value
+    // a heap block referenced more times than its 15-bit count holds: the count latches (libclosure), no wrap-around
+    {
+        int base = 41;
+        int (^shared)(void) = ^{ return base + 1; };
+        NSMutableArray *holders = [NSMutableArray array];
+        for (int i = 0; i < 40000; i++) [holders addObject:^{ return shared() + i; }];
+        int (^last)(void) = holders.lastObject;
+        CHECK(last() == 42 + 39999);
+        [holders removeAllObjects];
+        CHECK(shared() == 42);
+    }
 
     // object_setIvar follows the ivar's ARC memory management
     Holder *holder = [Holder new];

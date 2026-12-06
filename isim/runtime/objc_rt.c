@@ -1374,10 +1374,28 @@ struct block_layout { void *isa; volatile int32_t flags; int32_t reserved; void 
 #define BLOCK_IS_GLOBAL (1 << 28)
 void *_NSConcreteAutoBlock[32], *_NSConcreteFinalizingBlock[32], *_NSConcreteWeakBlockVariable[32];
 
+/* The reference count of a heap block or __block variable lives in bits 1-15 of its flags. Like Apple's libclosure it
+ * latches: at the maximum it stops counting (and the block is never freed) instead of carrying into the other flags;
+ * the last release sets BLOCK_DEALLOCATING and tells the caller to free. */
+static void refcount_retain(volatile int32_t *flags) {
+    int32_t old = __atomic_load_n(flags, __ATOMIC_RELAXED);
+    while ((old & BLOCK_REFCOUNT_MASK) != BLOCK_REFCOUNT_MASK)
+        if (__atomic_compare_exchange_n(flags, &old, old + 2, 1, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return;
+}
+static int refcount_release(volatile int32_t *flags) {
+    int32_t old = __atomic_load_n(flags, __ATOMIC_RELAXED);
+    for (;;) {
+        int32_t count = old & BLOCK_REFCOUNT_MASK;
+        if (count == BLOCK_REFCOUNT_MASK || count == 0) return 0;          /* latched, or already released */
+        int last = (old & (BLOCK_REFCOUNT_MASK | BLOCK_DEALLOCATING)) == 2;
+        if (__atomic_compare_exchange_n(flags, &old, last ? old - 1 : old - 2, 1, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return last;
+    }
+}
+
 void *_Block_copy(const void *arg) {
     struct block_layout *b = (void *)arg;
     if (!b) return NULL;
-    if (b->flags & BLOCK_NEEDS_FREE) { __atomic_add_fetch(&b->flags, 2, __ATOMIC_RELAXED); return b; }
+    if (b->flags & BLOCK_NEEDS_FREE) { refcount_retain(&b->flags); return b; }
     if (b->flags & BLOCK_IS_GLOBAL) return b;
     struct block_layout *n = malloc(b->desc->size);
     memcpy(n, b, b->desc->size);
@@ -1390,7 +1408,7 @@ void *_Block_copy(const void *arg) {
 void _Block_release(const void *arg) {
     struct block_layout *b = (void *)arg;
     if (!b || !(b->flags & BLOCK_NEEDS_FREE)) return;
-    if ((__atomic_sub_fetch(&b->flags, 2, __ATOMIC_ACQ_REL) & BLOCK_REFCOUNT_MASK) == 0) {
+    if (refcount_release(&b->flags)) {
         if (b->flags & BLOCK_HAS_COPY_DISPOSE) b->desc->dispose(b);
         free(b);
     }
@@ -1415,7 +1433,7 @@ static struct byref *byref_copy(struct byref *src) {
         return c;
     }
     struct byref *f = src->forwarding;
-    if (f->flags & BLOCK_NEEDS_FREE) __atomic_add_fetch(&f->flags, 2, __ATOMIC_RELAXED);
+    if (f->flags & BLOCK_NEEDS_FREE) refcount_retain(&f->flags);
     return f;
 }
 void _Block_object_assign(void *dst, const void *obj, int flags) {
@@ -1432,7 +1450,7 @@ void _Block_object_dispose(const void *obj, int flags) {
     case BLOCK_FIELD_IS_BLOCK: _Block_release(obj); break;
     case BLOCK_FIELD_IS_BYREF: case BLOCK_FIELD_IS_BYREF | BLOCK_FIELD_IS_WEAK: {
         struct byref *b = ((struct byref *)obj)->forwarding;
-        if ((b->flags & BLOCK_NEEDS_FREE) && (__atomic_sub_fetch(&b->flags, 2, __ATOMIC_ACQ_REL) & BLOCK_REFCOUNT_MASK) == 0) {
+        if ((b->flags & BLOCK_NEEDS_FREE) && refcount_release(&b->flags)) {
             if (b->flags & BLOCK_BYREF_HAS_COPY_DISPOSE) b->destroy(b);
             free(b);
         }
