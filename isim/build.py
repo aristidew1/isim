@@ -128,7 +128,8 @@ def ci_build(args):
     if not os.path.isdir(os.path.join(REPO, "third_party", "swift", "stdlib")):
         fetch([])
     venv()                         # the test packages too, so the build cache carries them to the test step
-    rc = build(args, ci=True)
+    # keep going after a failed step, so one run lists every failure it can reach
+    rc = build(args if "-k" in args else [*args, "-k"], ci=True)
     if rc:
         return rc
     # optional parts are left out quietly when a tool is missing; in CI they must exist, or their tests would be skipped
