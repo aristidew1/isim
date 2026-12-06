@@ -265,13 +265,62 @@ func combineTests() {
 
     let measured = PassthroughSubject<Int, Never>()
     var intervals: [Double] = []
-    let mi = measured.measureInterval(using: q).sink { intervals.append($0.timeInterval) }
+    // DispatchQueue's stride is in nanoseconds (Apple: magnitude: Int, timeInterval: DispatchTimeInterval)
+    let mi = measured.measureInterval(using: q).sink { intervals.append(Double($0.magnitude) / 1e9) }
     measured.send(0); pause(0.1); measured.send(1)
     check(intervals.count == 2 && intervals[1] >= 0.09, "measureInterval (\(intervals))")
     mi.cancel()
 
     let onQueue = runAsync(Deferred { Just(Thread.isMainThread) }.subscribe(on: q))
     check(onQueue.0 == [false], "subscribe(on:) runs the subscription on the scheduler")
+    schedulerTests()
+}
+
+/// The schedulers Apple's SDK provides: DispatchQueue (Dispatch), RunLoop and OperationQueue (Foundation), the repeating
+/// schedule(after:interval:), and the default one for a scheduler that implements only one-shot scheduling.
+func schedulerTests() {
+    let q = DispatchQueue(label: "combine.schedulers")
+    let lock = NSLock()
+    var fired = 0
+    let ticks = q.schedule(after: q.now.advanced(by: .milliseconds(5)), interval: .milliseconds(20)) { lock.lock(); fired += 1; lock.unlock() }
+    pause(0.3); ticks.cancel(); pause(0.05)
+    lock.lock(); let atCancel = fired; lock.unlock()
+    pause(0.15)
+    lock.lock(); let later = fired; lock.unlock()
+    check(atCancel >= 3 && later == atCancel, "DispatchQueue.schedule(after:interval:) repeats until cancelled (\(atCancel), \(later))")
+    check(DispatchQueue.SchedulerTimeType.Stride.seconds(2).magnitude == 2_000_000_000
+          && DispatchQueue.SchedulerTimeType.Stride(.milliseconds(3)).timeInterval == .nanoseconds(3_000_000), "DispatchQueue stride in nanoseconds")
+    let options = DispatchQueue.SchedulerOptions(qos: .utility)
+    check(options.qos == .utility && options.group == nil, "DispatchQueue.SchedulerOptions")
+
+    let oq = OperationQueue()
+    let delayed = runAsync(Just(7).delay(for: .milliseconds(20), scheduler: oq))
+    check(delayed.0 == [7] && delayed.1 == "finished", "OperationQueue as a Combine scheduler (delay)")
+    check(OperationQueue.SchedulerTimeType.Stride.milliseconds(1500).timeInterval == 1.5, "OperationQueue stride in seconds")
+    var opFired = 0
+    let opTicks = oq.schedule(after: oq.now, interval: .milliseconds(20)) { lock.lock(); opFired += 1; lock.unlock() }
+    pause(0.3); opTicks.cancel()
+    lock.lock(); let ops = opFired; lock.unlock()
+    check(ops >= 3, "OperationQueue.schedule(after:interval:) repeats (\(ops))")
+
+    // a scheduler that implements only the one-shot forms gets Scheduler's default repeating form
+    struct OneShot: Scheduler {
+        let base: DispatchQueue
+        var now: DispatchQueue.SchedulerTimeType { base.now }
+        var minimumTolerance: DispatchQueue.SchedulerTimeType.Stride { base.minimumTolerance }
+        func schedule(options: Never?, _ action: @escaping () -> Void) { base.schedule(options: nil, action) }
+        func schedule(after date: DispatchQueue.SchedulerTimeType, tolerance: DispatchQueue.SchedulerTimeType.Stride, options: Never?, _ action: @escaping () -> Void) {
+            base.schedule(after: date, tolerance: tolerance, options: nil, action)
+        }
+    }
+    var oneShot = 0
+    let s = OneShot(base: q)
+    let st = s.schedule(after: s.now, interval: .milliseconds(20)) { lock.lock(); oneShot += 1; lock.unlock() }
+    pause(0.3); st.cancel(); pause(0.05)
+    lock.lock(); let n1 = oneShot; lock.unlock()
+    pause(0.1)
+    lock.lock(); let n2 = oneShot; lock.unlock()
+    check(n1 >= 3 && n2 == n1, "Scheduler's default schedule(after:interval:) (\(n1), \(n2))")
 }
 
 func combineAsyncTests() async {

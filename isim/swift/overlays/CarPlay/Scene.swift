@@ -211,7 +211,7 @@ open class CPInterfaceController: NSObject {
         let allowed = _CPCar.shared.allowedTemplates
         guard !allowed.contains(where: { t.isKind(of: $0) }) else { return }
         let names = allowed.map { NSStringFromClass($0) }.joined(separator: ", ")
-        NSException(name: "NSInvalidArgumentException", reason: "Unsupported object \(t) passed to \(call). Allowed classes: {(\(names))}", userInfo: nil).raise()
+        NSException(name: .invalidArgumentException, reason: "Unsupported object \(t) passed to \(call). Allowed classes: {(\(names))}", userInfo: nil).raise()
     }
     func _adopt(_ t: CPTemplate) {
         t._controller = self
@@ -276,7 +276,7 @@ open class CPInterfaceController: NSObject {
     }
     @objc open func presentTemplate(_ templateToPresent: CPTemplate, animated: Bool, completion: ((Bool, (any Error)?) -> Void)?) {
         guard templateToPresent is CPAlertTemplate || templateToPresent is CPActionSheetTemplate || templateToPresent is CPVoiceControlTemplate else {
-            NSException(name: "NSInvalidArgumentException", reason: "Unsupported object \(templateToPresent) passed to presentTemplate:animated:completion:. Allowed classes: {(CPAlertTemplate, CPActionSheetTemplate, CPVoiceControlTemplate)}", userInfo: nil).raise()
+            NSException(name: .invalidArgumentException, reason: "Unsupported object \(templateToPresent) passed to presentTemplate:animated:completion:. Allowed classes: {(CPAlertTemplate, CPActionSheetTemplate, CPVoiceControlTemplate)}", userInfo: nil).raise()
         }
         _check(templateToPresent, "presentTemplate:animated:completion:")
         guard _presented == nil else { completion?(false, _cpError("A template is already presented.")); return }

@@ -2,7 +2,7 @@
 #import <Foundation/NSObject.h>
 NS_ASSUME_NONNULL_BEGIN
 @class NSString, NSArray<ObjectType>, NSNumber, NSDictionary<KeyType, ObjectType>;
-typedef NSString *NSExceptionName;
+typedef NSString *NSExceptionName NS_TYPED_EXTENSIBLE_ENUM;
 FOUNDATION_EXPORT NSExceptionName const NSGenericException;
 FOUNDATION_EXPORT NSExceptionName const NSRangeException;
 FOUNDATION_EXPORT NSExceptionName const NSInvalidArgumentException;

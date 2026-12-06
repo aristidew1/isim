@@ -58,11 +58,24 @@ module Darwin [system] [extern_c] {
   module Mach {
     header "libkern/OSAtomic.h"
     header "mach-o/dyld.h"
+    header "mach-o/loader.h"
+    header "mach-o/getsect.h"
+    header "mach-o/nlist.h"
     header "malloc/malloc.h"
     header "mach/mach.h"
     header "mach/mach_time.h"
     export *
   }
+  module os_lock {
+    // os_unfair_lock comes with `import Darwin` (and Foundation), as in Apple's SDK (os/lock.h includes it)
+    header "_isim_darwin_os_lock.h"
+    export *
+  }
+  export *
+}
+// `import MachO`: the Mach-O image structures and dyld's image APIs (the headers are Darwin.Mach's)
+module MachO [system] [extern_c] {
+  header "_isim_macho.h"
   export *
 }
 module ObjectiveC [system] [extern_c] {

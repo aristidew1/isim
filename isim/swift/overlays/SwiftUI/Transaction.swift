@@ -56,8 +56,15 @@ extension _AnimationContext {
     static var pendingTransaction: Transaction?
 }
 
-@MainActor public func withTransaction<R>(_ t: Transaction, _ body: () throws -> R) rethrows -> R {
+/// Like Apple's, callable from any context: on the main thread the changes made in `body` render with the transaction;
+/// on another thread they render without it.
+public func withTransaction<R>(_ t: Transaction, _ body: () throws -> R) rethrows -> R {
     let r = try body()
+    guard Thread.isMainThread else { return r }
+    MainActor.assumeIsolated { _isimSetPendingTransaction(t) }
+    return r
+}
+@MainActor func _isimSetPendingTransaction(_ t: Transaction) {
     _AnimationContext.pendingTransaction = t
     _AnimationContext.pendingStamp = Date().timeIntervalSinceReferenceDate
     if let a = t.animation, !t.disablesAnimations { _AnimationContext.pending = a } else { _AnimationContext.pending = nil }
@@ -66,12 +73,16 @@ extension _AnimationContext {
         let done = t.completions
         DispatchQueue.main.asyncAfter(deadline: .now() + d) { for c in done { c() } }
     }
-    return r
 }
-/// A transaction with one value set (`withTransaction(\.isContinuous, true) { ... }`).
-@MainActor public func withTransaction<R, V>(_ keyPath: WritableKeyPath<Transaction, V>, _ value: V, _ body: () throws -> R) rethrows -> R {
-    var t = _AnimationContext.pendingTransaction ?? Transaction()
-    if let a = _AnimationContext.pending { t.animation = a }
+/// A transaction with one value set (`withTransaction(\.isContinuous, true) { ... }`); callable from any context.
+public func withTransaction<R, V>(_ keyPath: WritableKeyPath<Transaction, V>, _ value: V, _ body: () throws -> R) rethrows -> R {
+    var t = Transaction()
+    if Thread.isMainThread {
+        MainActor.assumeIsolated {
+            t = _AnimationContext.pendingTransaction ?? Transaction()
+            if let a = _AnimationContext.pending { t.animation = a }
+        }
+    }
     t[keyPath: keyPath] = value
     return try withTransaction(t, body)
 }
