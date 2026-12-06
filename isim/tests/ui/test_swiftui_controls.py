@@ -122,7 +122,7 @@ def test_text_fitting(launch):
     dump = app.view_dump()
     img = app.screenshot("text")
     assert app.quit() == 0, "exits cleanly"
-    assert "text=…mps over the lazy dog" in grep(dump, r"id=head", after=1), "truncationMode(.head)"
+    assert "text=…umps over the lazy dog" in grep(dump, r"id=head", after=1), "truncationMode(.head)"   # (Adwaita Sans at fractional advances)
     assert "text=The quick b…he lazy dog" in grep(dump, r"id=middle", after=1), "truncationMode(.middle)"
     # minimumScaleFactor: the text shrinks to fit 250 pt (its ink stays inside), tightening fits a slightly long line
     sx, sy, sw, sh = window_rect(dump, "scaled")
@@ -301,10 +301,10 @@ def test_hover(launch):
     app.send(f"hover {hx + 20} {hy + 20}")
     app.wait_log(r"^hover true$")
     app.wait_view(r"text=hovering")
-    app.send(f"hover {tx + 30} {ty + 10}")
+    app.send(f"hover {tx + 30.01} {ty + 10.01}")                         # (the dump prints 6 digits: 100.333 for 100.3333...)
     app.wait_log(r"^hover false$")                                        # left the first box
     app.wait_view(r"text=at 30,10")                                       # location in the view's own space
-    app.send(f"hover {tx + 50} {ty + 40}")
+    app.send(f"hover {tx + 50.01} {ty + 40.01}")
     app.wait_view(r"text=at 50,40")
     app.send("hover")                                                     # the pointer goes away
     app.wait_log(r"^continuous ended$")

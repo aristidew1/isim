@@ -132,8 +132,8 @@ struct TextPage: View {
             Text(long).lineLimit(1).truncationMode(.middle).frame(width: 200, alignment: .leading).accessibilityIdentifier("middle")
             Text(long).lineLimit(1).truncationMode(.tail).frame(width: 200, alignment: .leading).accessibilityIdentifier("tail")
             Text(long).lineLimit(1).minimumScaleFactor(0.5).frame(width: 250, alignment: .leading).background(Color.yellow.opacity(0.3)).accessibilityIdentifier("scaled")
-            Text("Tightened text here!").lineLimit(1).allowsTightening(true).frame(width: 152, alignment: .leading).background(Color.green.opacity(0.3)).accessibilityIdentifier("tight")
-            Text("Tightened text here!").lineLimit(1).frame(width: 152, alignment: .leading).background(Color.red.opacity(0.2)).accessibilityIdentifier("loose")
+            Text("Tightened text here!").lineLimit(1).allowsTightening(true).frame(width: 144, alignment: .leading).background(Color.green.opacity(0.3)).accessibilityIdentifier("tight")
+            Text("Tightened text here!").lineLimit(1).frame(width: 144, alignment: .leading).background(Color.red.opacity(0.2)).accessibilityIdentifier("loose")
         }
         .font(.body)
         .padding()

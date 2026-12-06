@@ -47,7 +47,10 @@ def test_appearance(launch, ios):
         "colors: performAsCurrent label #FFFFFF" in log, "system colors and asset colors per appearance and contrast"
     assert "images: Badge asset true, light 10 dark 12, config dark 12" in log and \
         "images: registered light 4 dark 6" in log, "dynamic images: asset catalog variants, configuration, UIImageAsset"
-    orange = sum(e - s for s, e in runs_x(light, 400, 20, 120, lambda c: c[0] > 220 and 90 < c[1] < 130 and c[2] < 40))
+    # the "Accent" title's pixels, on the rows through its x-height (glyphs sit at fractional positions, so which row
+    # crosses the most solid stroke pixels depends on the font's metrics)
+    orange = max(sum(e - s for s, e in runs_x(light, y, 20, 120, lambda c: c[0] > 220 and 90 < c[1] < 130 and c[2] < 40))
+                 for y in range(395, 406))
     assert "traits: system color traits 5, accent #FF6600" in log and "accent tint #FF6600" in log and orange > 8, \
         f"accent color is UIColor.tintColor and the default tint ({orange} px)"
     assert "current in layout darkHost: dark theme ocean" in log and "current in layout theme: light theme ocean" in log, \

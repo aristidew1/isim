@@ -12,8 +12,8 @@ from isimtest import count_px
 
 def frames(dump):
     out = {}
-    for m in re.finditer(r"\(([-\d.]+) ([-\d.]+); ([-\d.]+) x ([-\d.]+)\)[^\n]*?id=([\w-]+)", dump):
-        out.setdefault(m.group(5), tuple(map(float, m.group(1, 2, 3, 4))))
+    for m in re.finditer(r"\(([-\d.e+]+) ([-\d.e+]+); ([-\d.e+]+) x ([-\d.e+]+)\)[^\n]*?id=([\w-]+)", dump):
+        out.setdefault(m.group(5), tuple(map(float, m.group(1, 2, 3, 4))))     # (frames print as %g: 2.84217e-14)
     return out
 
 

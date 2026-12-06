@@ -26,7 +26,7 @@ def timer(text):
 def test_text(launch):
     app = launch("HelloText")
     first = app.wait_view(r"id=timer text=")
-    assert "id=concat text=Hello, World!" in first and re.search(r"UILabel \([0-9.]+ 0; [0-9.]+ x 21\) text=World", first), \
+    assert "id=concat text=Hello, World!" in first and re.search(r"UILabel \([0-9.]+ 0; [0-9.]+ x 20\.3333\) text=World", first), \
         "Text + Text keeps per-part styles on one line"
     assert "id=markdown text=Bold, italic, code, gone and a link" in first and "id=verbatim text=**not markdown**" in first, \
         "Markdown literal: styled runs, verbatim untouched"
@@ -36,12 +36,12 @@ def test_text(launch):
     assert re.search(r"id=timer text=(5:00|4:5[0-9])", first), f"Text(timerInterval:) starts at 5:00: {timer(first)}"
     assert "id=formatter text=1,234.50" in first, "Text(_:formatter:)"
     assert "id=upper text=SHOUTING" in first, "textCase(.uppercase)"
-    assert re.search(r"UIView \(0 1[0-9.]*; 88 x 1\)", after(first, "id=underline", 2)) and \
+    assert re.search(r"UIView \(0 1[0-9.]*; 8[0-9.]+ x 1\)", after(first, "id=underline", 2)) and \
         "UIView (" in after(first, "id=strike", 2), "underline / strikethrough lines"
-    assert "UILabel (17 0; 12 x 21) text=P" in after(first, "id=kerned", 2), "kerning spaces the characters"
-    assert "UILabel (0 -8; 7 x 15) text=2" in first, "baselineOffset raises the run"
+    assert "UILabel (17 0; 12 x 20.3333) text=P" in after(first, "id=kerned", 2), "kerning spaces the characters"
+    assert "UILabel (0 -8; 7.33333 x 14.3333) text=2" in first, "baselineOffset raises the run"
     assert "text=The quick…lazy dog" in first, "truncationMode(.middle)"
-    assert re.search(r"UILabel \(0 21; [0-9.]+ x 21\) text=sentence", after(first, "id=wrapped", 6)), \
+    assert re.search(r"UILabel \(0 22; [0-9.]+ x 20\.3333\) text=sentence", after(first, "id=wrapped", 6)), \
         "mixed-style text wraps by words"
     s, m, l = (width(first, f"star-{k}") for k in ("small", "medium", "large"))
     assert s and m and l and s < m < l, f"imageScale small < medium < large: {s} {m} {l}"

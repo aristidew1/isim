@@ -17,7 +17,8 @@ def after(text, pattern, n):
 def test_rows(launch):
     app = launch("HelloLists")
     first = app.wait_view(r"id=fruit-Apple\b")
-    assert re.search(r"UILabel \(3[0-9.]+ 11\.5; [0-9.]+ x 21\) text=3$", first, re.M), "row badge"
+    # the badge: one text line, 20.333 pt (iOS: 20.287 on the pixel grid), centred in the 44 pt row
+    assert re.search(r"UILabel \(3[0-9.]+ 11\.8333; [0-9.]+ x 20\.3333\) text=3$", first, re.M), "row badge"
     app.send("swipeid fruit-Apple 120 0 0.4")
     app.wait_view(r"text=Pin$")
     app.tap_text("Pin")

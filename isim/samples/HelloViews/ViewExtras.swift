@@ -102,7 +102,9 @@ final class ViewsViewController: UIViewController {
         log("margins preserved \(Int(marginLabel.frame.minX))")
         log("safe area margins \(unsafe.insetsLayoutMarginsFromSafeArea) \(Int(unsafe.layoutMarginsGuide.layoutFrame.minY))")
         log("alignment frame x \(Int(aligned.frame.minX)) width \(Int(aligned.frame.width))")
-        let refBaseline = reference.frame.minY + reference.font.ascender, innerBaseline = baseline.frame.minY + baseline.inner.frame.minY + baseline.inner.font.ascender
+        // a one-line label centres its line in its height (the inner label is 20 pt high for a 17.9 pt line)
+        func base(_ l: UILabel, _ y: CGFloat) -> CGFloat { y + l.frame.minY + (l.frame.height - l.font.lineHeight) / 2 + l.font.ascender }
+        let refBaseline = base(reference, 0), innerBaseline = base(baseline.inner, baseline.frame.minY)
         log("baseline view \(baseline.forFirstBaselineLayout === baseline.inner) aligned \(abs(refBaseline - innerBaseline) < 1)")
         log("affecting horizontal \(aligned.constraintsAffectingLayout(for: .horizontal).count) ambiguous \(aligned.hasAmbiguousLayout)")
         updating.setNeedsUpdateConstraints()

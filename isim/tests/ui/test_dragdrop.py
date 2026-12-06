@@ -47,7 +47,8 @@ def test_drop_delegate(launch):
     f = screen_frames(app.wait_view(r"id=delegate-target\b"))
     sx, sy, sw, sh = f["swiftui-source"]
     tx, ty, tw, th = f["delegate-target"]
-    app.send(f"longdrag {sx + sw / 2} {sy + sh / 2} {tx + tw / 2} {ty + th / 2} 0.7 2")
+    # (+0.01: the dump prints 6 digits, 172.333 for 172.3333..., and the app truncates the location to whole points)
+    app.send(f"longdrag {sx + sw / 2} {sy + sh / 2} {tx + tw / 2 + 0.01} {ty + th / 2 + 0.01} 0.7 2")
     app.wait_log(r"^delegate entered")
     app.wait_log(r"^delegate drop 1 at 181,30")
     app.wait_log(r"^delegate dropped SwiftUI tag")

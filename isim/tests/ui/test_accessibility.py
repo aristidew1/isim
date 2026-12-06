@@ -56,14 +56,16 @@ def test_voiceover_and_dynamic_type(launch):
     app.wait_log(r"^voiceover running false")
     assert app.has(r"^voiceover running true"), "status notifications"
     first = app.wait_view(r'id=body text=Dynamic Type body ax="Dynamic Type body"')   # dump shows ax descriptions
-    assert swiftui_body_height(first) == 21, f"SwiftUI text at the default size: {swiftui_body_height(first)}"
+    # iOS: a body line is 20.287 pt, 20.333 on the 3x pixel grid
+    assert abs(swiftui_body_height(first) - 61 / 3) < 1e-3, f"SwiftUI text at the default size: {swiftui_body_height(first)}"
     assert app.has(r"^swiftui env reduceMotion false dynamicType large bold false"), "SwiftUI environment defaults"
     assert app.has(r"^x868 env size accessibilityLarge accessibility true lineSpacing 4\.0 fitted true scroll false shortcut true "
                    r"noAutocorrect true gradient true leading true focusEffect false playImages true pixel true"), \
         "SwiftUI environment values from their modifiers (issue #868)"
     app.wait_tap_id("bigger")
     app.wait_log(r"^changed to UICTContentSizeCategoryAccessibilityXL: category UICTContentSizeCategoryAccessibilityXL "
-                 r"accessibility 1 body 40 pt scaled10 23\.5")                 # Dynamic Type change: UIKit font + metrics
+                 r"accessibility 1 body 40 pt scaled10 21\.7")                 # Dynamic Type change: UIKit font + metrics
+    # (UIFontMetrics scales values like the style's line spacing, 48 / 22, to pixels: iOS gives 28.333 = 10 * 62 / 22 at AX5)
     app.wait_until(lambda: (swiftui_body_height(app.view_dump()) or 0) >= 45, what="Dynamic Type change: SwiftUI text grows")
     assert app.quit() == 0
 
@@ -75,7 +77,7 @@ def test_settings_from_preferences(launch, device_data):
                                       "ISIMReduceMotion": True, "ISIMIncreaseContrast": True,
                                       "ISIMReduceTransparency": True, "ISIMVoiceOver": True}))
     app = launch("HelloAccessibility")
-    app.wait_log(r"^launch: category UICTContentSizeCategoryXXXL accessibility 0 body 23 pt scaled10 13\.5 bold 1 "
+    app.wait_log(r"^launch: category UICTContentSizeCategoryXXXL accessibility 0 body 23 pt scaled10 13\.3 bold 1 "
                  r"reduceMotion 1 contrast 1 transparency 1")             # size, bold, motion, contrast, transparency
     app.wait_log(r"^swiftui env reduceMotion true dynamicType xxxLarge bold true")   # SwiftUI environment follows
     app.wait_log(r"isim: VoiceOver on")

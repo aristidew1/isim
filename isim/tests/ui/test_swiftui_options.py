@@ -42,7 +42,7 @@ def test_control_options(launch):
     x, y, w, h = f["swatch"]                                             # .background inside backgroundStyle(.orange)
     app.wait_shot(lambda img: img.getpixel((int(x + w / 2), int(y + h / 2)))[:3] == ORANGE)
     # menuIndicator(.visible): a chevron after "Sort" (the label alone is 34 pt wide), on one line
-    assert re.search(r"id=sort-menu\n.*\n.*\n\s+UILabel \([\d.]+ [\d.]+; [\d.]+ x 21\) text=Sort\n\s+\S*SUIImageView", tree), tree
+    assert re.search(r"id=sort-menu\n.*\n.*\n\s+UILabel \([\d.]+ [\d.]+; [\d.]+ x 20\.3333\) text=Sort\n\s+\S*SUIImageView", tree), tree
     assert "text=Wi-Fi" not in tree                                      # labelsVisibility(.hidden)
     # menuStyle(.button) + borderedProminent: the label on a filled capsule; taps open the menu
     bx, by, bw, bh = f["button-menu"]

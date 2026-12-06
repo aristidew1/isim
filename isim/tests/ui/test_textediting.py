@@ -15,7 +15,7 @@ def keys(app, *names):
 
 def test_text_editing(launch):
     app = launch("HelloTextEditing")
-    app.wait_log(r"^brown at 134 100")                                   # UITextInput caretRect / positions
+    app.wait_log(r"^brown at 133 100")                                   # UITextInput caretRect / positions (fractional advances)
     app.wait_log(r"^misspelled: Ths->This tst->test teh->the")           # UITextChecker misspellings + guesses
     app.wait_log(r"^completions for .hel.: help,hello")
     app.wait_log(r"^input modes: en-US,emoji")                           # input modes from AppleKeyboards

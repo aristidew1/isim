@@ -16,7 +16,9 @@ def test_swiftui_interop(launch):
     w, h, cw, ch = (int(x) for x in m.groups())
     assert w > 60 and h > 20 and (cw, ch) == (2 * w, 2 * h), m.group(0)
     app.wait_log(rf"^renderer render size {w}x{h} pdf true$")
-    app.wait_log(rf"^sizing preferred {w}x{h}$")                        # UIHostingController.sizingOptions
+    # UIHostingController.sizingOptions: the content's size; the rendered image is whole pixels, so a content size between
+    # pixels (texts are 20.333 pt high, as on iOS) reads one point less once truncated to an Int
+    app.wait_log(rf"^sizing preferred ({w}|{w - 1})x({h}|{h - 1})$")
     tree = app.wait_view(r"id=cell-text-1")
     app.wait_still()
     tree = app.view_dump()

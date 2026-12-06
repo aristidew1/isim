@@ -42,7 +42,7 @@ def test_collection(launch):
 
     app.wait_tap_id("tab-List")
     lst = app.wait_view(r"id=row-Coffee\b")
-    assert re.search(r"UICollectionViewListCell \([0-9.]+ [0-9.]+; 362 x (9[0-9]|1[01][0-9])\) id=row-Coffee", lst), \
+    assert re.search(r"UICollectionViewListCell \([0-9.]+ [0-9.]+; 362 x (9[0-9]|1[01][0-9])(\.[0-9]+)?\) id=row-Coffee", lst), \
         "list self-sizing row"
     app.wait_tap_id("row-Milk")
     app.wait_log(r"list toggled Milk done true, accessories 1")

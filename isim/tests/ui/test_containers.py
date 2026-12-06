@@ -77,9 +77,10 @@ def test_list_styles(launch, style):
     W = frame_of_window(dump)[2]
     assert card[0] == margin and card[2] == W - 2 * margin, f"{style}: rows inset {margin} pt from the edges"
     assert apple[0] == (12 if style == "sidebar" else 20), "row content inset"
-    # listRowInsets: Carrot's content 50 pt from the row's leading edge, 20 pt above and below (a 61 pt row)
+    # listRowInsets: Carrot's content 50 pt from the row's leading edge, 20 pt above and below (a 60.333 pt row: the
+    # text line is 20.333 pt, iOS's 20.287 rounded up to pixels)
     assert carrot[0] == 50 and carrot[1] == 20, "listRowInsets"
-    assert any(r[3] == 61 for r in rows), "listRowInsets: a taller row"
+    assert any(abs(r[3] - (40 + 61 / 3)) < 1e-3 for r in rows), "listRowInsets: a taller row"
     # listRowBackground: Banana's row is yellow across the row
     by = int(card[1] + 44 + 22 + 106) if style != "plain" else None
     bx = int(margin + 300)
@@ -201,7 +202,7 @@ def test_pinned_grid_and_hstack(launch):
     assert h[0] == 0 and h[2] == 402 - 32, "section header spans the grid"
     c0, c1, c2, c3 = (frame(grid0, f"cell-0-{i}") for i in range(4))
     assert c0[1] == c1[1] == c2[1] and c3[1] == c0[1] + 40 + 12, "rows of three, 12 pt apart"
-    assert abs((c3[0] + c3[2] / 2) - (c0[0] + c0[2] / 2)) <= 0.5 and c0[0] + c0[2] / 2 == 147 / 2, \
+    assert abs((c3[0] + c3[2] / 2) - (c0[0] + c0[2] / 2)) <= 0.5 and abs(c0[0] + c0[2] / 2 - 147 / 2) < 0.01, \
         "flexible columns share the width; cells centred in them"
     assert c2[0] == 402 - 32 - 60, "the fixed column, leading-aligned at the trailing edge"
     offset = scroll_offset(grid, "grid-scroll")
@@ -257,7 +258,8 @@ def test_custom_containers(launch, ios):
     for ident in ("alpha", "beta", "gamma", "delta"):
         assert f"id={ident}" in dump, f"ForEach(subviews): {ident}"
     big = [f for f in re.findall(r"UILabel \([0-9.]+ [0-9.]+; [0-9.]+ x ([0-9.]+)\) id=alpha", dump)]
-    assert big == ["21", "42"] or big == ["21", "41"], f"a subview placed again under .font(.largeTitle) resolves there ({big})"
+    # body and largeTitle lines: 20.287 and 40.574 pt on iOS, rounded up to pixels
+    assert big == ["20.3333", "40.6667"], f"a subview placed again under .font(.largeTitle) resolves there ({big})"
     assert "text=2 in plain section" in dump and "text=1 in red section" in dump and "text=1 in plain section" in dump, \
         "ForEach(sections:): sections, their content and container values; loose views form a section"
     assert "id=greeting text=Hello, world" in dump and "id=greeting text=Hi, world" in dump, "@Entry in EnvironmentValues"
@@ -290,7 +292,8 @@ def test_safe_area_insets(launch):
         "safeAreaInset: the scroll view extends beneath the bar, its content inset by it (the last item scrolls above it)"
     assert frame(dump, "bottom-bar")[1:] == (250, 402, 50), "the inset view at the bottom edge"
     assert re.search(r"_SUIListScroll \(0 0; 402 x 200\) text=offset -30,", top), "safeAreaPadding(.top, 30) on a List: a content inset"
-    assert frame(top, "padded-text")[2] == 140, "safeAreaPadding on other content pads it"
+    label = re.search(r"UILabel \([0-9.]+ [0-9.]+; ([0-9.]+) x [0-9.]+\) text=Padded", grep(top, r"id=padded-text", after=2))
+    assert label and frame(top, "padded-text")[2] == float(label.group(1)) + 80, "safeAreaPadding on other content pads it"
     ys = [y for y in range(int(base), int(base + 120)) if grey(shot.getpixel((402 - 5, y)))]
     assert ys and ys[0] >= base + 20 + 3 and ys[-1] <= base + 120 - 20 - 3, \
         f"contentMargins(.vertical, 20, for: .scrollIndicators): the indicator stays 20 pt from the ends ({ys[0]}-{ys[-1]}, frame {base})"

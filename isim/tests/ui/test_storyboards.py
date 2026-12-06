@@ -53,7 +53,8 @@ def test_classic(launch):
         "classic: UILaunchScreen dict (asset color + bar)"
     assert "isim: launch screen hidden" in log and rgb(shot, 30, 700) == (255, 255, 255), \
         "classic: launch screen goes away"
-    assert "UILabel (20 349; 362 x 44) id=classic-count" in after, "classic: Auto Layout from IB (centered label/button)"
+    # the 36 pt label is 43 pt high (36 * 2444 / 2048 = 42.96, on the pixel grid), as on iOS
+    assert "UILabel (20 349.667; 362 x 43) id=classic-count" in after, "classic: Auto Layout from IB (centered label/button)"
 
 
 def test_notes(launch):
@@ -114,7 +115,7 @@ def test_notes(launch):
         "tableView key=view + dataSource outlet + nib loading"
     assert re.search(r"_TtC16HelloStoryboards8NoteCell \(0 [0-9]*; 402 x 64\) id=note-1", notes) and \
         "text=Storyboards on Linux" in notes, "prototype cell: custom class + outlets"
-    assert "UIImageView (20 20; 24 x 24)" in notes and "UILabel (56 11; 304 x 21) text=Groceries" in notes, \
+    assert "UIImageView (20 20; 24 x 24)" in notes and "UILabel (56 11; 304 x 20.3333) text=Groceries" in notes, \
         "prototype cell constraints (margins, image 24x24)"
     assert re.search(r"BadgeCell \(0 [0-9]*; 402 x 56\) id=badge-cell", notes) and \
         "UILabel (20 12; 180 x 32) id=badge-label text=Pinned from a xib" in notes, "xib cell registered with UINib"
@@ -192,7 +193,7 @@ def test_controls(launch):
         "spinning=true labels=2" in log, "IB attributes reach the controls"
     assert "corner=12.0 tag=teal-pill codedInit=true field=Your name" in log, \
         "user defined runtime attributes; init(coder:) only"
-    assert "(110.667 539; 181 x 40) id=rounded-view" in first + controls, \
+    assert "(110.667 536.333; 181 x 40) id=rounded-view" in first + controls, \
         "IB constraints: 1:2 width, priority, placeholder dropped"
     assert all(s in log for s in ("controls: switch false", "controls: stepper 3", "controls: segment 2",
                                   "controls: slider")), "actions: switch / stepper / segment / slider"
