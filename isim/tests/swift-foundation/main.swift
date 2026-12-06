@@ -93,6 +93,14 @@ func systemBehaviourChecks() {
     try? FileManager.default.removeItem(at: f)
 }
 
+/// libm as on iOS 18.6 (ProbeKit reference): correctly rounded cbrt and sinh. The inputs come from the environment
+/// so the optimizer cannot fold the calls with the build machine's libm.
+func libmChecks() {
+    let env = ProcessInfo.processInfo.environment
+    let x = Double(env["ISIM_TEST_UNSET_27"] ?? "27")!, y = Double(env["ISIM_TEST_UNSET_2"] ?? "2")!
+    check(cbrt(x) == 3.0 && sinh(y) == 3.6268604078470186, "libm cbrt / sinh correctly rounded")
+}
+
 /// CoreFoundation from Swift (CFURL, CFLocale, CFPreferences: managed like Apple's) and String.applyingTransform
 /// Swift collection literals for Foundation classes (Apple's overlay: NSArray / NSOrderedSet ExpressibleByArrayLiteral,
 /// NSDictionary ExpressibleByDictionaryLiteral) and ListFormatter's Swift name, string(from:)
@@ -1187,6 +1195,7 @@ func lockingChecks() {
         jsonNumberChecks()
         valueBehaviourChecks()
         systemBehaviourChecks()
+        libmChecks()
         print("swift foundation test: \(checks - failures)/\(checks) passed")
         exit(Int32(failures))
     }
