@@ -1193,6 +1193,20 @@ usr/lib/swift/libswiftCoreMotion.dylib _$s10CoreMotion08CMDeviceB14SensorLocatio
 usr/lib/swift/libswiftCoreMotion.dylib _$s10CoreMotion08CMDeviceB14SensorLocationOSHAAMc
 usr/lib/swift/libswiftCoreMotion.dylib _$s10CoreMotion08CMDeviceB14SensorLocationOSQAAMc
 usr/lib/swift/libswiftCoreMotion.dylib _$s10CoreMotion08CMDeviceB14SensorLocationOSYAAMc
+# SwiftData's Query is Apple's Query<Element, Result> (two generic parameters; wrappedValue: Result; the sort key path
+# initializers take KeyPath<Element, Value> without `& Sendable`, like Apple's mangled names in an Xcode build of
+# clean-architecture-swiftui), and @Query is an attached macro as on Apple. Swift apps built with 0.36 or earlier that
+# use @Query must be rebuilt.
+usr/lib/swift/libswiftSwiftData.dylib _$s9SwiftData5QueryV12wrappedValueSayxGvg
+usr/lib/swift/libswiftSwiftData.dylib _$s9SwiftData5QueryV12wrappedValueSayxGvpMV
+usr/lib/swift/libswiftSwiftData.dylib _$s9SwiftData5QueryV6filter4sort5orderACyxG20FoundationEssentials9PredicateVyx_QPGSg_s8Sendable_s7KeyPathCyxqd__GXc0G09SortOrderOtcSLRd__lufC
+usr/lib/swift/libswiftSwiftData.dylib _$s9SwiftData5QueryV6filter4sort5orderACyxG20FoundationEssentials9PredicateVyx_QPGSg_s8Sendable_s7KeyPathCyxqd__SgGXc0G09SortOrderOtcSLRd__lufC
+usr/lib/swift/libswiftSwiftData.dylib _$s9SwiftData5QueryV6filter4sortACyxG20FoundationEssentials9PredicateVyx_QPGSg_Say0F014SortDescriptorVyxGGtcfC
+usr/lib/swift/libswiftSwiftData.dylib _$s9SwiftData5QueryV8sectionsAA16SectionedResultsVyxSSGvg
+usr/lib/swift/libswiftSwiftData.dylib _$s9SwiftData5QueryV8sectionsAA16SectionedResultsVyxSSGvpMV
+usr/lib/swift/libswiftSwiftData.dylib _$s9SwiftData5QueryVyACyxGAA15FetchDescriptorVyxGcfC
+usr/lib/swift/libswiftSwiftData.dylib _$s9SwiftData5QueryVyxG0A2UI15DynamicPropertyAAMc
+usr/lib/swift/libswiftSwiftData.dylib _$s9SwiftData5QueryVyxG0A2UI31_IsimInstallableDynamicPropertyAAMc
 # DispatchQueue's Combine scheduler (SchedulerTimeType, its Stride, SchedulerOptions, the conformance) moved from
 # Foundation to Dispatch, where Apple's SDK declares it (code importing only Combine and Dispatch names it:
 # combine-schedulers' UIScheduler); its Stride now has Apple's timeInterval: DispatchTimeInterval. Swift apps built with

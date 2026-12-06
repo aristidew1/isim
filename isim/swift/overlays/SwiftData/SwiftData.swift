@@ -416,39 +416,100 @@ public struct SwiftDataError: Error, Equatable, Hashable, Sendable, CustomString
 
 // MARK: - SwiftUI
 
-@MainActor @propertyWrapper public struct Query<Element: PersistentModel>: DynamicProperty, _IsimInstallableDynamicProperty {
+// @Query is an attached macro, like Apple's (its forms mirror Query's initializers): `@Query(...) var items: [Item]`
+// becomes a getter over `_items`, a `Query<Item, [Item]>` made with the same arguments (SwiftDataMacros.swift). A
+// property wrapper alone could not infer Query's Element for `@Query var items: [Item]`.
+@attached(accessor, names: named(get)) @attached(peer, names: prefixed(_))
+public macro Query() = #externalMacro(module: "SwiftDataMacros", type: "QueryMacro")
+@attached(accessor, names: named(get)) @attached(peer, names: prefixed(_))
+public macro Query(animation: Animation) = #externalMacro(module: "SwiftDataMacros", type: "QueryMacro")
+@attached(accessor, names: named(get)) @attached(peer, names: prefixed(_))
+public macro Query(transaction: Transaction) = #externalMacro(module: "SwiftDataMacros", type: "QueryMacro")
+@attached(accessor, names: named(get)) @attached(peer, names: prefixed(_))
+public macro Query<Element>(_ descriptor: FetchDescriptor<Element>, animation: Animation) = #externalMacro(module: "SwiftDataMacros", type: "QueryMacro") where Element: PersistentModel
+@attached(accessor, names: named(get)) @attached(peer, names: prefixed(_))
+public macro Query<Element>(_ descriptor: FetchDescriptor<Element>, transaction: Transaction? = nil) = #externalMacro(module: "SwiftDataMacros", type: "QueryMacro") where Element: PersistentModel
+@attached(accessor, names: named(get)) @attached(peer, names: prefixed(_))
+public macro Query<Element>(filter: Predicate<Element>? = nil, sort: [SortDescriptor<Element>] = [], animation: Animation) = #externalMacro(module: "SwiftDataMacros", type: "QueryMacro") where Element: PersistentModel
+@attached(accessor, names: named(get)) @attached(peer, names: prefixed(_))
+public macro Query<Element>(filter: Predicate<Element>? = nil, sort: [SortDescriptor<Element>] = [], transaction: Transaction? = nil) = #externalMacro(module: "SwiftDataMacros", type: "QueryMacro") where Element: PersistentModel
+@attached(accessor, names: named(get)) @attached(peer, names: prefixed(_))
+public macro Query<Value, Element>(filter: Predicate<Element>? = nil, sort: KeyPath<Element, Value>, order: SortOrder = .forward, animation: Animation) = #externalMacro(module: "SwiftDataMacros", type: "QueryMacro") where Value: Comparable, Element: PersistentModel
+@attached(accessor, names: named(get)) @attached(peer, names: prefixed(_))
+public macro Query<Value, Element>(filter: Predicate<Element>? = nil, sort: KeyPath<Element, Value?>, order: SortOrder = .forward, animation: Animation) = #externalMacro(module: "SwiftDataMacros", type: "QueryMacro") where Value: Comparable, Element: PersistentModel
+@attached(accessor, names: named(get)) @attached(peer, names: prefixed(_))
+public macro Query<Value, Element>(filter: Predicate<Element>? = nil, sort: KeyPath<Element, Value>, order: SortOrder = .forward, transaction: Transaction? = nil) = #externalMacro(module: "SwiftDataMacros", type: "QueryMacro") where Value: Comparable, Element: PersistentModel
+@attached(accessor, names: named(get)) @attached(peer, names: prefixed(_))
+public macro Query<Value, Element>(filter: Predicate<Element>? = nil, sort: KeyPath<Element, Value?>, order: SortOrder = .forward, transaction: Transaction? = nil) = #externalMacro(module: "SwiftDataMacros", type: "QueryMacro") where Value: Comparable, Element: PersistentModel
+
+
+/// The models of a fetch, kept up to date in a SwiftUI view: Apple's `Query<Element, Result>`, whose value (`Result`) is
+/// the array of models for every initializer (`Result == [Element]`). A change in the view's model context re-renders
+/// the view, with the query's animation or transaction.
+@MainActor @preconcurrency @propertyWrapper
+public struct Query<Element, Result>: DynamicProperty, _IsimInstallableDynamicProperty where Element: PersistentModel {
     /// the view's context (from its environment, at install) and the subscription that re-renders the view
-    final class Holder { weak var context: ModelContext?; var watching: ObjectIdentifier?; var cancel: AnyCancellable?; var error: (any Error)? }
+    final class Holder { weak var context: ModelContext?; var watching: ObjectIdentifier?; var cancel: AnyCancellable?; var error: (any Error)?; var transaction: Transaction? }
     private let holder = Holder()
     private var descriptor: FetchDescriptor<Element>
-    public init(_ descriptor: FetchDescriptor<Element>) { self.descriptor = descriptor }
-    public init(filter: Predicate<Element>? = nil, sort: [SortDescriptor<Element>] = []) { descriptor = FetchDescriptor(predicate: filter, sortBy: sort) }
-    public init<Value: Comparable>(filter: Predicate<Element>? = nil, sort keyPath: KeyPath<Element, Value> & Sendable, order: SortOrder = .forward) {
-        descriptor = FetchDescriptor(predicate: filter, sortBy: [SortDescriptor(keyPath, order: order)])
-    }
-    public init<Value: Comparable>(filter: Predicate<Element>? = nil, sort keyPath: KeyPath<Element, Value?> & Sendable, order: SortOrder = .forward) {
-        descriptor = FetchDescriptor(predicate: filter, sortBy: [SortDescriptor(keyPath, order: order)])
+    private let transaction: Transaction?
+    /// the wrapper's value made from the fetched models
+    private let result: ([Element]) -> Result
+    init(_isim descriptor: FetchDescriptor<Element>, transaction: Transaction?, result: @escaping ([Element]) -> Result) {
+        self.descriptor = descriptor; self.transaction = transaction; self.result = result
     }
     public func _isimInstall(_ site: _IsimDynamicPropertySite) {
         let context = site.environment.modelContext
         holder.context = context
         let watch = site.storage { Holder() }                 // one subscription per view position
+        watch.transaction = transaction                       // the latest view value's
         guard watch.watching != ObjectIdentifier(context) else { return }
         watch.watching = ObjectIdentifier(context)
         let invalidate = site.invalidate
-        watch.cancel = context.objectWillChange.sink { _ in DispatchQueue.main.async { invalidate() } }
+        watch.cancel = context.objectWillChange.sink { [weak watch] _ in
+            let t = watch?.transaction
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { if let t { withTransaction(t) { invalidate() } } else { invalidate() } }
+            }
+        }
     }
     /// the matching models, fetched from the view's context each time the view evaluates
-    public var wrappedValue: [Element] {
-        do { let r = try modelContext.fetch(descriptor); holder.error = nil; return r } catch { holder.error = error; return [] }
+    public var wrappedValue: Result {
+        do { let r = try modelContext.fetch(descriptor); holder.error = nil; return result(r) } catch { holder.error = error; return result([]) }
     }
     /// the error of the last fetch (nil when it succeeded)
     @available(iOS 27.0, *)
     public var fetchError: (any Error)? { holder.error }
+    public var modelContext: ModelContext { holder.context ?? ModelContextKey.defaultValue }
+}
+extension Query where Result == [Element] {
+    public init(_ descriptor: FetchDescriptor<Element>, animation: Animation) {
+        self.init(descriptor, transaction: Transaction(animation: animation))
+    }
+    public init(_ descriptor: FetchDescriptor<Element>, transaction: Transaction? = nil) {
+        self.init(_isim: descriptor, transaction: transaction, result: { $0 })
+    }
+    public init(filter: Predicate<Element>? = nil, sort: [SortDescriptor<Element>] = [], animation: Animation) {
+        self.init(FetchDescriptor(predicate: filter, sortBy: sort), animation: animation)
+    }
+    public init(filter: Predicate<Element>? = nil, sort: [SortDescriptor<Element>] = [], transaction: Transaction? = nil) {
+        self.init(FetchDescriptor(predicate: filter, sortBy: sort), transaction: transaction)
+    }
+    public init<Value: Comparable>(filter: Predicate<Element>? = nil, sort keyPath: KeyPath<Element, Value>, order: SortOrder = .forward, animation: Animation) {
+        self.init(FetchDescriptor(predicate: filter, sortBy: [SortDescriptor(keyPath, order: order)]), animation: animation)
+    }
+    public init<Value: Comparable>(filter: Predicate<Element>? = nil, sort keyPath: KeyPath<Element, Value?>, order: SortOrder = .forward, animation: Animation) {
+        self.init(FetchDescriptor(predicate: filter, sortBy: [SortDescriptor(keyPath, order: order)]), animation: animation)
+    }
+    public init<Value: Comparable>(filter: Predicate<Element>? = nil, sort keyPath: KeyPath<Element, Value>, order: SortOrder = .forward, transaction: Transaction? = nil) {
+        self.init(FetchDescriptor(predicate: filter, sortBy: [SortDescriptor(keyPath, order: order)]), transaction: transaction)
+    }
+    public init<Value: Comparable>(filter: Predicate<Element>? = nil, sort keyPath: KeyPath<Element, Value?>, order: SortOrder = .forward, transaction: Transaction? = nil) {
+        self.init(FetchDescriptor(predicate: filter, sortBy: [SortDescriptor(keyPath, order: order)]), transaction: transaction)
+    }
     /// the results as one section (titled "")
     @available(iOS 27.0, *)
     public var sections: SectionedResults<Element, String> { SectionedResults(wrappedValue, title: { _ in "" }) }
-    public var modelContext: ModelContext { holder.context ?? ModelContextKey.defaultValue }
 }
 private struct ModelContextKey: EnvironmentKey {
     @MainActor static let fallback: ModelContext = try! ModelContainer(for: Schema(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]).mainContext
