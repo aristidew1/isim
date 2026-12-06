@@ -294,7 +294,7 @@ final class Note: NSObject, NSSecureCoding {
         eq(Double.pi.formatted(.number.locale(us)), "3.141593", "default 6 fraction digits")
         eq(2.675.formatted(.number.precision(.fractionLength(2)).locale(us)), "2.68", "precision rounds the decimal value (half-even)")
         eq(0.256.formatted(.percent.locale(us)), "25.6%", "Double.formatted(.percent)")
-        eq(25.formatted(.percent.locale(fr)), "25\u{202F}%", "Int.formatted(.percent) fr_FR")
+        eq(25.formatted(.percent.locale(fr)), "25\u{A0}%", "Int.formatted(.percent) fr_FR")   // CLDR and Apple's ICU: "#,##0\u{A0}%"
         eq(1234.5.formatted(.currency(code: "USD").locale(us)), "$1,234.50", "currency USD en_US")
         eq(1234.5.formatted(.currency(code: "BRL").locale(br)), "R$\u{A0}1.234,50", "currency BRL pt_BR")
         eq(1234.5.formatted(.currency(code: "EUR").locale(deDE)), "1.234,50\u{A0}€", "currency EUR de_DE")
@@ -334,7 +334,7 @@ final class Note: NSObject, NSSecureCoding {
         check(abs(run.converted(to: .miles).value - 3.10686) < 1e-4 && run + Measurement(value: 500, unit: UnitLength.meters) == Measurement(value: 5.5, unit: UnitLength.kilometers), "Measurement conversion + arithmetic")
         check(Measurement(value: 1, unit: UnitLength.miles) > run / 5 && Measurement(value: 90, unit: UnitDuration.minutes).converted(to: .hours).value == 1.5, "Measurement comparison, UnitDuration")
         eq(Measurement(value: 20, unit: UnitTemperature.celsius).formatted(.measurement(width: .abbreviated).locale(us)), "68°F", "temperature in the US region")
-        eq(Measurement(value: 20, unit: UnitTemperature.celsius).formatted(.measurement(width: .abbreviated).locale(deDE)), "20\u{A0}°C", "temperature in de_DE")
+        eq(Measurement(value: 20, unit: UnitTemperature.celsius).formatted(.measurement(width: .abbreviated).locale(deDE)), "20 °C", "temperature in de_DE")   // CLDR and Apple's ICU: "{0} °C"
         eq(run.formatted(.measurement(width: .wide, usage: .asProvided).locale(us)), "5 kilometers", "Measurement.FormatStyle wide, asProvided")
         eq(run.formatted(.measurement(width: .wide).locale(br)), "5 quilômetros", "Measurement.FormatStyle pt_BR")
         let mf = MeasurementFormatter(); mf.locale = us
