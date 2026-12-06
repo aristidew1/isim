@@ -50,6 +50,9 @@ extension Range where Bound == String.Index {
 extension StringProtocol {
     /// A new string made by appending a given string to this one (NSString's stringByAppendingString:).
     public func appending<T: StringProtocol>(_ aString: T) -> String { String(self) + String(aString) }
+    /// Whether the string contains `other` (NSString's containsString:: a literal search; an empty `other` is not
+    /// contained). Available on every iOS, unlike the standard library's Collection.contains(_:) (iOS 16).
+    public func contains<T: StringProtocol>(_ other: T) -> Bool { range(of: other) != nil }
     public func range<T: StringProtocol>(of aString: T, options mask: String.CompareOptions = [], range searchRange: Range<String.Index>? = nil, locale: Locale? = nil) -> Range<String.Index>? {
         let s = String(self)
         let ns = s as NSString

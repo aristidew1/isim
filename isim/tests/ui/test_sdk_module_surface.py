@@ -8,7 +8,9 @@ swift-composable-architecture's dependencies, Swift 6 language mode):
 - `import Darwin` gives os_unfair_lock (os/lock.h), and `import MachO` the Mach-O structures and dyld's image APIs;
 - withAnimation / withTransaction are not isolated to the main actor (callable from a nonisolated context);
 - swift-custom-dump's conformances: CMDeviceMotion.SensorLocation, CMFallDetectionEvent (declared, unavailable on iOS),
-  a switch over CLRegionState without `@unknown default`, StringProtocol.appending(_:), NSExceptionName.rawValue."""
+  a switch over CLRegionState without `@unknown default`, StringProtocol.appending(_:), NSExceptionName.rawValue;
+- code of an iOS 13 package: StringProtocol.contains(_:) and Text("literal") need no iOS 16."""
+import os
 import subprocess
 
 import pytest
@@ -134,7 +136,18 @@ nonisolated func changeLater(_ animation: Animation?, _ action: () -> Void) {
     withTransaction(\\.disablesAnimations, true) { action() }
 }
 """,
+    # a package whose minimum is iOS 13 (isim build compiles it at that deployment target): Foundation's
+    # StringProtocol.contains(_:) (every iOS; the standard library's Collection.contains(_:) is iOS 16), and
+    # Text("literal") is a LocalizedStringKey text (Text(LocalizedStringResource) is iOS 16 and not preferred)
+    "ios13_package.swift": """
+import Foundation
+import SwiftUI
+
+func outsideTests(_ stack: [String]) -> Bool { stack.allSatisfy { !$0.contains("  XCTestCore ") } }
+struct Failure: View { var body: some View { Text("Preview Trait Failure") } }
+""",
 }
+MIN_IOS = {"ios13_package.swift": "13.0"}
 
 
 @pytest.mark.parametrize("name", sorted(SOURCES))
@@ -144,6 +157,7 @@ def test_typechecks_in_swift6(tmp_path, name):
         pytest.skip("the Swift toolchain (isim toolchain status) or the Swift overlays are not available")
     f = tmp_path / name
     f.write_text(SOURCES[name])
+    env = dict(os.environ, **({"ISIM_MIN_IOS": MIN_IOS[name]} if name in MIN_IOS else {}))
     p = subprocess.run([str(ISIM), "swiftc", "-typecheck", "-parse-as-library", "-swift-version", "6", str(f)], cwd=tmp_path,
-                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600)
+                       env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600)
     assert p.returncode == 0, p.stdout[-4000:]
