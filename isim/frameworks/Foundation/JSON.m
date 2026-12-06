@@ -184,8 +184,7 @@ static BOOL jwrite(id o, NSMutableString *out, NSJSONWritingOptions opt, int ind
         if (t && (t[0] == 'd' || t[0] == 'f')) {
             double d = n.doubleValue;
             if (!isfinite(d)) return NO;
-            if (d == floor(d) && fabs(d) < 1e15) [out appendFormat:@"%lld", (long long)d];
-            else [out appendFormat:@"%.17g", d];
+            [out appendFormat:@"%.17g", d];         /* like iOS: 17 significant digits (0.10000000000000001, 1, -0) */
         } else if (t && t[0] == 'Q') [out appendFormat:@"%llu", n.unsignedLongLongValue];
         else [out appendFormat:@"%lld", n.longLongValue];
         return YES;

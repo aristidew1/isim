@@ -65,6 +65,13 @@ func urlBehaviourChecks() {
     check(URL(string: "HTTPS://EXAMPLE.COM:443/Path")!.scheme == "HTTPS", "URL keeps the scheme as written")
 }
 
+/// JSON numbers as iOS 18.6 writes them (ProbeKit reference)
+func jsonNumberChecks() {
+    check(String(data: try! JSONEncoder().encode([0.1, 1.0 / 3.0, -0.0, 1e-7]), encoding: .utf8) == "[0.1,0.3333333333333333,-0,1e-07]", "JSONEncoder doubles")
+    check(String(data: try! JSONSerialization.data(withJSONObject: ["d": 0.1, "n": 1, "a": [1, 2.5]], options: [.sortedKeys]), encoding: .utf8)
+          == "{\"a\":[1,2.5],\"d\":0.10000000000000001,\"n\":1}", "JSONSerialization doubles (17 digits)")
+}
+
 /// CoreFoundation from Swift (CFURL, CFLocale, CFPreferences: managed like Apple's) and String.applyingTransform
 /// Swift collection literals for Foundation classes (Apple's overlay: NSArray / NSOrderedSet ExpressibleByArrayLiteral,
 /// NSDictionary ExpressibleByDictionaryLiteral) and ListFormatter's Swift name, string(from:)
@@ -1156,6 +1163,7 @@ func lockingChecks() {
         descriptionChecks()
         stringBehaviourChecks()
         urlBehaviourChecks()
+        jsonNumberChecks()
         print("swift foundation test: \(checks - failures)/\(checks) passed")
         exit(Int32(failures))
     }
