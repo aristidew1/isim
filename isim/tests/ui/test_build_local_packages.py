@@ -167,6 +167,27 @@ let package = Package(name: "Helper", platforms: [.iOS(.v17)], products: [.libra
     assert "Helper: package target" in log and "Broken: package target" not in log, log[-3000:]
 
 
+def test_package_deployment_target(tmp_path):
+    """A package's targets are compiled for the package's own iOS deployment target (Xcode: its `platforms:`), not
+    isim's iOS 17 floor: a declaration the package marks obsoleted in iOS 17 (swift-perception's Perception.Bindable)
+    is usable inside a package whose minimum is iOS 16."""
+    write(tmp_path, {
+        "Old/Package.swift": """// swift-tools-version: 5.9
+import PackageDescription
+let package = Package(name: "Old", platforms: [.iOS(.v16)], products: [.library(name: "Old", targets: ["Old"])],
+                      targets: [.target(name: "Old")])
+""",
+        "Old/Sources/Old/Old.swift": '@available(iOS, introduced: 13, obsoleted: 17, message: "use the new one")\n'
+            "public struct Legacy { public init() {} }\npublic func make() -> Any { Legacy() }\n",
+    })
+    rc, log = isim(tmp_path, "build", "-package-path", tmp_path / "Old", "-scheme", "Old", "-o", tmp_path / "build")
+    assert rc == 0, log[-4000:]
+    m = build_module()
+    assert m.Packages.deployment_target({"platforms": [{"platformName": "ios", "version": "16.0"}]}) == "16.0"
+    assert m.Packages.deployment_target({"platforms": [{"platformName": "macos", "version": "13.0"}]}) == "12.2", \
+        "no iOS platform: SwiftPM's 12.0, raised to 12.2 (isim has no legacy class layouts)"
+
+
 def test_package_name_flags(tmp_path):
     m = build_module()
     # what Swift 6.2.4's SwiftPM passes (`swift build -v`): the identity with what C99 identifiers lack replaced by _

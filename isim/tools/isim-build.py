@@ -1915,6 +1915,28 @@ class Packages:
                 flags.append('-l' + kind['linkedLibrary']['_0'])
         return defines, flags, headers
 
+    @staticmethod
+    def deployment_target(m):
+        """the iOS deployment target Xcode builds a package's targets for: the one its manifest declares (platforms:
+        .iOS(...)), else SwiftPM's oldest supported iOS, 12.0; not the app's (a package can use API its own minimum
+        allows, such as a declaration obsoleted in a later iOS)"""
+        version = next((p['version'] for p in m.get('platforms') or [] if p.get('platformName') == 'ios' and p.get('version')), '12.0')
+        # adapted: not below iOS 12.2, the first with Swift's stable ABI: earlier targets need the toolchain's legacy
+        # class layout files (lib/swift/iphonesimulator/layouts-x86_64.yaml), which Xcode has and isim's toolchain lacks
+        return version if (parse_version(version) or ((0, 0, 0), ''))[0] >= (12, 2, 0) else '12.2'
+
+    def run_compiler(self, m, cmd):
+        """run_compiler for a package target, at the package's deployment target (isim cc / swiftc read ISIM_MIN_IOS)"""
+        saved = os.environ.get('ISIM_MIN_IOS')
+        os.environ['ISIM_MIN_IOS'] = self.deployment_target(m)
+        try:
+            run_compiler(cmd)
+        finally:
+            if saved is None:
+                os.environ.pop('ISIM_MIN_IOS', None)
+            else:
+                os.environ['ISIM_MIN_IOS'] = saved
+
     def target_language_mode(self, t):
         """a target's own Swift language mode (swiftSettings: .swiftLanguageMode(.v5), tools version 6), or None"""
         mode = None
@@ -1996,7 +2018,7 @@ class Packages:
             for f in csrc:
                 o = os.path.join(objdir, os.path.basename(f) + '.o')
                 lang = ['-fno-objc-arc'] if f.endswith(('.m', '.mm')) else []     # SwiftPM: no ARC unless asked
-                run_compiler([ISIM, 'cc', '-Wno-unused-command-line-argument', '-c', f, '-o', o] + lang + cflags + flags)
+                self.run_compiler(m, [ISIM, 'cc', '-Wno-unused-command-line-argument', '-c', f, '-o', o] + lang + cflags + flags)
                 res['objs'].append(o)
             # module map for importers (Swift and C): the target's own include/module.modulemap, or a generated one
             mapdir = os.path.join(objdir, 'module')
@@ -2032,7 +2054,7 @@ class Packages:
             for d in defines:
                 cmd += ['-D', d]
             log(f'{tname}: package target ({len(swift)} Swift files)')
-            run_compiler(cmd + swift)
+            self.run_compiler(m, cmd + swift)
             res['objs'].append(obj)
         if not swift and not csrc:
             log(f'{tname}: package target has no sources')
