@@ -96,11 +96,29 @@ static CGFloat list_content(UIView *content, UIListContentConfiguration *cfg, NS
 - (instancetype)initWithConfiguration:(UIListContentConfiguration *)c { if ((self = [super initWithFrame:CGRectZero])) { _cfg = [c copy]; _views = [NSMutableDictionary dictionary]; } return self; }
 - (UIListContentConfiguration *)configuration { return [_cfg copy]; }
 - (void)setConfiguration:(UIListContentConfiguration *)c { _cfg = [c copy]; [self setNeedsLayout]; [self invalidateIntrinsicContentSize]; isim_ui_set_needs_display(); }
-- (void)layoutSubviews { [super layoutSubviews]; if (_cfg) list_content(self, _cfg, _views, self.bounds.size.width, YES, _cfg.directionalLayoutMargins.leading, _cfg.directionalLayoutMargins.trailing, NULL); }
+UIEdgeInsets isim_ui_effective_margins(UIView *v);      /* UIViewExtras.m */
+/* the horizontal margins: the configuration's, at least the superview's where they reach the view (preserved axes) */
+- (void)_isim_margins:(CGFloat *)leading trailing:(CGFloat *)trailing {
+    *leading = _cfg.directionalLayoutMargins.leading; *trailing = _cfg.directionalLayoutMargins.trailing;
+    UIView *sup = self.superview;
+    if (!sup || !(_cfg.axesPreservingSuperviewLayoutMargins & UIAxisHorizontal)) return;
+    UIEdgeInsets sm = isim_ui_effective_margins(sup);
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat l = sm.left - CGRectGetMinX(self.frame), r = sm.right - (sup.bounds.size.width - CGRectGetMaxX(self.frame));
+    *leading = fmax(*leading, rtl ? r : l); *trailing = fmax(*trailing, rtl ? l : r);
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (!_cfg) return;
+    CGFloat l, t; [self _isim_margins:&l trailing:&t];
+    list_content(self, _cfg, _views, self.bounds.size.width, YES, l, t, NULL);
+}
 - (UIView *)_isim_contentPart:(NSString *)name { return _views[name]; }
 - (CGSize)sizeThatFits:(CGSize)size {
     CGFloat W = size.width > 0 ? size.width : 320;
-    return CGSizeMake(W, _cfg ? list_content(self, _cfg, [NSMutableDictionary dictionary], W, NO, _cfg.directionalLayoutMargins.leading, _cfg.directionalLayoutMargins.trailing, NULL) : 44);
+    if (!_cfg) return CGSizeMake(W, 44);
+    CGFloat l, t; [self _isim_margins:&l trailing:&t];
+    return CGSizeMake(W, list_content(self, _cfg, [NSMutableDictionary dictionary], W, NO, l, t, NULL));
 }
 - (CGSize)intrinsicContentSize { return CGSizeMake(UIViewNoIntrinsicMetric, [self sizeThatFits:CGSizeMake(self.bounds.size.width, 0)].height); }
 @end
@@ -161,6 +179,7 @@ id isim_ui_content_configuration_for_state(id cfg, UIView *cell, BOOL selected, 
 @interface UICollectionReusableView (IsimMetrics)
 - (CGFloat)_isim_accessoryWidth;
 - (CGFloat)_isim_leading;
+- (CGFloat)_isim_trailing;
 @end
 @implementation UICollectionReusableView
 - (void)prepareForReuse {}
@@ -181,8 +200,9 @@ id isim_ui_content_configuration_for_state(id cfg, UIView *cell, BOOL selected, 
         UIListContentConfiguration *c = cfg; CGFloat W = w > 0 ? w : 320;
         CGFloat acc = [self respondsToSelector:@selector(_isim_accessoryWidth)] ? [(id)self _isim_accessoryWidth] : 0;
         CGFloat lead = [self respondsToSelector:@selector(_isim_leading)] ? [(id)self _isim_leading] : c.directionalLayoutMargins.leading;
-        CGFloat hh = list_content(root, c, [NSMutableDictionary dictionary], W - acc, NO, lead, c.directionalLayoutMargins.trailing, NULL);
-        if (w <= 0) { CGSize ts = isim_ui_measure(c.text ?: @"", c.textProperties.font, 10000, 1); W = ts.width + lead + c.directionalLayoutMargins.trailing + acc; }
+        CGFloat trail = [self respondsToSelector:@selector(_isim_trailing)] ? [(id)self _isim_trailing] : c.directionalLayoutMargins.trailing;
+        CGFloat hh = list_content(root, c, [NSMutableDictionary dictionary], W - acc, NO, lead, trail, NULL);
+        if (w <= 0) { CGSize ts = isim_ui_measure(c.text ?: @"", c.textProperties.font, 10000, 1); W = ts.width + lead + trail + acc; }
         return CGSizeMake(W, h > 0 ? h : hh);
     }
     CGSize fit;
@@ -232,6 +252,7 @@ id isim_ui_content_configuration_for_state(id cfg, UIView *cell, BOOL selected, 
 - (void)prepareForReuse { [super prepareForReuse]; self.selected = NO; self.highlighted = NO; [self setNeedsUpdateConfiguration]; }
 - (void)setNeedsUpdateConfiguration { _isimNeedsConfig = YES; [self setNeedsLayout]; }
 - (CGFloat)_isim_leading { UIListContentConfiguration *c = (id)_contentConfiguration; return [c isKindOfClass:[UIListContentConfiguration class]] ? c.directionalLayoutMargins.leading : 0; }
+- (CGFloat)_isim_trailing { UIListContentConfiguration *c = (id)_contentConfiguration; return [c isKindOfClass:[UIListContentConfiguration class]] ? c.directionalLayoutMargins.trailing : 0; }
 - (CGFloat)_isim_accessoryWidth { return 0; }
 - (void)layoutSubviews {
     if (_isimNeedsConfig) {                              /* the Swift configurationUpdateHandler (UIKit overlay) */
@@ -243,7 +264,7 @@ id isim_ui_content_configuration_for_state(id cfg, UIView *cell, BOOL selected, 
     UIListContentConfiguration *cfg = [(id)_contentConfiguration isKindOfClass:[UIListContentConfiguration class]] ? (id)_contentConfiguration : nil;
     if (cfg) {
         if (!self._isim_listViews) self._isim_listViews = [NSMutableDictionary dictionary];
-        list_content(_content, cfg, self._isim_listViews, _content.bounds.size.width, YES, [self _isim_leading], cfg.directionalLayoutMargins.trailing, NULL);
+        list_content(_content, cfg, self._isim_listViews, _content.bounds.size.width, YES, [self _isim_leading], [self _isim_trailing], NULL);
     }
 }
 - (void)_isim_drawContent {
@@ -469,10 +490,18 @@ static BOOL acc_leading(UICellAccessory *a) {
 }
 - (CGFloat)_isim_accessoryWidth { CGFloat w = 0; for (UICellAccessory *a in _accessories) if ([self _isim_shown:a] && !acc_leading(a)) w += acc_width(a); return w; }
 - (CGFloat)_isim_leadingAccessoryWidth { CGFloat w = 0; for (UICellAccessory *a in _accessories) if ([self _isim_shown:a] && acc_leading(a)) w += acc_width(a); return w; }
+/* a list cell's own margins are 20 pt; a list content configuration's margins are at least those on the axes it
+   preserves (axesPreservingSuperviewLayoutMargins: horizontal by default) */
 - (CGFloat)_isim_leading {
     UIListContentConfiguration *c = (id)self.contentConfiguration;
-    CGFloat base = [c isKindOfClass:[UIListContentConfiguration class]] ? c.directionalLayoutMargins.leading : 20;
+    BOOL list = [c isKindOfClass:[UIListContentConfiguration class]];
+    CGFloat base = !list ? 20 : (c.axesPreservingSuperviewLayoutMargins & UIAxisHorizontal) ? fmax(c.directionalLayoutMargins.leading, 20) : c.directionalLayoutMargins.leading;
     return base + _indentationLevel * _indentationWidth;
+}
+- (CGFloat)_isim_trailing {
+    UIListContentConfiguration *c = (id)self.contentConfiguration;
+    if (![c isKindOfClass:[UIListContentConfiguration class]]) return 20;
+    return (c.axesPreservingSuperviewLayoutMargins & UIAxisHorizontal) ? fmax(c.directionalLayoutMargins.trailing, 20) : c.directionalLayoutMargins.trailing;
 }
 - (void)layoutSubviews {
     CGRect b = self.bounds; CGFloat lead = [self _isim_leadingAccessoryWidth], trail = [self _isim_accessoryWidth];

@@ -64,11 +64,14 @@ static NSUInteger hash_of(id o) { return [o hash]; }
     c->_tp = [UIListContentTextProperties new]; c->_sp = [UIListContentTextProperties new]; c->_ip = [UIListContentImageProperties new];
     c._isim_kind = k;
     c->_tp.font = [UIFont systemFontOfSize:17]; c->_tp.color = UIColor.labelColor;
-    c->_sp.font = [UIFont systemFontOfSize:k == 2 ? 17 : 15]; c->_sp.color = UIColor.secondaryLabelColor;
+    /* the cell styles as iOS 18 makes them: body text over a subheadline (cell) or caption (subtitle) secondary text, or
+       body beside body (value), with no gap between the lines; margins 11 above and below, 16 leading (at least the
+       cell's own margin: axesPreservingSuperviewLayoutMargins) and 8 trailing (next to the accessories) */
+    c->_sp.font = [UIFont systemFontOfSize:k == 2 ? 17 : k == 1 ? 12 : 15]; c->_sp.color = UIColor.secondaryLabelColor;
     if (k == 3 || k == 4) { c->_tp.font = [UIFont systemFontOfSize:13]; c->_tp.color = UIColor.secondaryLabelColor; c->_tp.numberOfLines = 0; }
     c.prefersSideBySideTextAndSecondaryText = k == 2;
-    c.textToSecondaryTextVerticalPadding = 3;
-    c.directionalLayoutMargins = k == 3 ? NSDirectionalEdgeInsetsMake(17, 20, 6, 20) : k == 4 ? NSDirectionalEdgeInsetsMake(6, 20, 17, 20) : NSDirectionalEdgeInsetsMake(11, 20, 11, 20);
+    c.textToSecondaryTextVerticalPadding = k <= 2 ? 0 : 3;
+    c.directionalLayoutMargins = k == 3 ? NSDirectionalEdgeInsetsMake(17, 20, 6, 20) : k == 4 ? NSDirectionalEdgeInsetsMake(6, 20, 17, 20) : NSDirectionalEdgeInsetsMake(11, 16, 11, 8);
     return c;
 }
 + (instancetype)cellConfiguration { return [self _kind:0]; }
@@ -247,7 +250,13 @@ static NSUInteger hash_of(id o) { return [o hash]; }
 - (void)setAccessoryType:(UITableViewCellAccessoryType)t { _accessoryType = t; [self setNeedsLayout]; isim_ui_set_needs_display(); }
 - (void)setAccessoryView:(UIView *)v { [_accessoryView removeFromSuperview]; _accessoryView = v; if (v) [self addSubview:v]; [self setNeedsLayout]; }
 
-- (CGFloat)_margin { return self.bounds.size.width > 400 && [self._isim_table style] == UITableViewStylePlain ? 20 : ([self._isim_table style] == UITableViewStyleInsetGrouped ? 16 : 20); }
+/* the cell's own leading / trailing margin: 20 pt, 16 pt in an inset grouped table no wider than 400 pt (an inset grouped
+   table of an iPhone 16 Pro, 402 pt wide, has 20: Apple's contentView.layoutMargins.left measures 20 there) */
+- (CGFloat)_margin {
+    UITableView *tv = self._isim_table;
+    CGFloat tw = tv ? tv.bounds.size.width : self.bounds.size.width;
+    return [tv style] == UITableViewStyleInsetGrouped && tw <= 400 ? 16 : 20;
+}
 /* the accessory view shown: the editing one while editing (when there is one) */
 - (UIView *)_isim_shownAccessoryView { UIView *e = self.editingAccessoryView; return _editing && e ? e : _accessoryView; }
 - (CGFloat)_accessoryWidth {
@@ -277,13 +286,13 @@ static NSUInteger hash_of(id o) { return [o hash]; }
     CGFloat m = [self _margin], x = m, right = W - m;
     CGFloat imgW = 0;
     if (img) { CGSize is = img.size; CGFloat k = fmin(1, 29 / fmax(1, fmax(is.width, is.height))); if (img.isSymbolImage) k = 22 / fmax(1, is.height); imgW = fmax(29, is.width * k); }
-    if (img) x += imgW + 16;
+    if (img) x += imgW + (cfg && cfg.imageToTextPadding != -CGFLOAT_MAX ? cfg.imageToTextPadding : 16);
     NSInteger tl = cfg ? cfg.textProperties.numberOfLines : (_text ? _text.numberOfLines : 1);
     CGFloat avail = fmax(10, right - x);
     CGSize ts = isim_ui_list_measure(cfg.attributedText, text, tf, side && detail.length ? avail * 0.6 : avail, tl);
     CGSize ds = isim_ui_list_measure(cfg.secondaryAttributedText, detail, df, side ? fmax(10, avail - ts.width - (cfg ? cfg.textToSecondaryTextHorizontalPadding : 8)) : avail, side ? 1 : 0);
     CGFloat h = side || !detail.length ? fmax(ts.height, ds.height) : ts.height + (detail.length ? (cfg ? cfg.textToSecondaryTextVerticalPadding : 3) + ds.height : 0);
-    CGFloat height = fmax(44, h + 22);
+    CGFloat height = fmax(44, h + (cfg ? cfg.directionalLayoutMargins.top + cfg.directionalLayoutMargins.bottom : 22));
     if (apply) {
         CGFloat H = self.contentView.bounds.size.height, y = (H - h) / 2;
         UILabel *tl2 = text.length || _usedText ? self.textLabel : nil;
@@ -329,6 +338,16 @@ static NSUInteger hash_of(id o) { return [o hash]; }
     _content.frame = CGRectMake(ed + self._isim_swipe, 0, b.size.width - acc - ed, b.size.height);
     if (_contentConfiguration || [self _usesStyleLabelsOnly]) [self _layoutContentForWidth:_content.bounds.size.width apply:YES];
     else self._isim_separatorLeft = [self _margin];
+    UIListContentConfiguration *lc = [(id)_contentConfiguration isKindOfClass:[UIListContentConfiguration class]] ? (id)_contentConfiguration : nil;
+    if (lc) {                         /* the content view's margins: the configuration's, at least the cell's where they reach */
+        NSDirectionalEdgeInsets cm = lc.directionalLayoutMargins;
+        if (lc.axesPreservingSuperviewLayoutMargins & UIAxisHorizontal) {
+            CGFloat m = [self _margin];
+            cm.leading = fmax(cm.leading, m - CGRectGetMinX(_content.frame));
+            cm.trailing = fmax(cm.trailing, m - (b.size.width - CGRectGetMaxX(_content.frame)));
+        }
+        _content.directionalLayoutMargins = cm;
+    }
     UIView *shownAcc = [self _isim_shownAccessoryView], *editAcc = self.editingAccessoryView;
     if (editAcc && editAcc.superview != self && shownAcc == editAcc) [self addSubview:editAcc];
     if (editAcc) editAcc.hidden = shownAcc != editAcc;

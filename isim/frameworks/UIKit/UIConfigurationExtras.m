@@ -82,7 +82,9 @@ const CGFloat UIListContentImageStandardDimension = -CGFLOAT_MAX;
 @implementation UIListContentConfiguration (UIListContentConfigurationExtras)
 + (instancetype)accompaniedSidebarCellConfiguration { UIListContentConfiguration *c = [self sidebarCellConfiguration]; c.textProperties.font = [UIFont systemFontOfSize:15]; return c; }
 /* the sidebar's subtitle cell (17 / 15 pt) and section header: 20 pt bold in the label colour (iPadOS 14–17 sidebars) */
-+ (instancetype)sidebarSubtitleCellConfiguration { return [self subtitleCellConfiguration]; }
++ (instancetype)sidebarSubtitleCellConfiguration {     /* 15 pt secondary text, not the subtitle cell's 12 */
+    UIListContentConfiguration *c = [self subtitleCellConfiguration]; c.secondaryTextProperties.font = [UIFont systemFontOfSize:15]; return c;
+}
 + (instancetype)sidebarHeaderConfiguration {
     UIListContentConfiguration *c = [self plainHeaderConfiguration];
     c.textProperties.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold]; c.textProperties.color = UIColor.labelColor;
@@ -112,7 +114,7 @@ const CGFloat UIListContentImageStandardDimension = -CGFLOAT_MAX;
 - (void)setSecondaryAttributedText:(NSAttributedString *)a { set_ex(self, @"secondaryAttributedText", [a copy]); }
 - (CGFloat)textToSecondaryTextHorizontalPadding { NSNumber *n = ex(self, @"hPadding"); return n ? n.doubleValue : 8; }
 - (void)setTextToSecondaryTextHorizontalPadding:(CGFloat)p { set_ex(self, @"hPadding", @(p)); }
-- (CGFloat)imageToTextPadding { NSNumber *n = ex(self, @"imagePadding"); return n ? n.doubleValue : -CGFLOAT_MAX; }
+- (CGFloat)imageToTextPadding { NSNumber *n = ex(self, @"imagePadding"); return n ? n.doubleValue : 16; }   /* iOS 18: 16 pt */
 - (void)setImageToTextPadding:(CGFloat)p { set_ex(self, @"imagePadding", @(p)); }
 - (CGFloat)alpha { NSNumber *n = ex(self, @"alpha"); return n ? n.doubleValue : 1; }
 - (void)setAlpha:(CGFloat)a { set_ex(self, @"alpha", @(a)); }

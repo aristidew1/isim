@@ -54,7 +54,7 @@ UIKIT_EXTERN const CGFloat UIListContentImageStandardDimension API_AVAILABLE(ios
 @property (nullable, nonatomic, copy) NSAttributedString *secondaryAttributedText;
 /* the gap between side-by-side text and secondary text */
 @property (nonatomic) CGFloat textToSecondaryTextHorizontalPadding;
-/* the gap between the image and the texts (-CGFLOAT_MAX, the default: the style's own, 16 pt) */
+/* the gap between the image and the texts (16 pt by default, as on iOS 18) */
 @property (nonatomic) CGFloat imageToTextPadding;
 /* the content's opacity */
 @property (nonatomic) CGFloat alpha;
