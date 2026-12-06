@@ -626,6 +626,14 @@ ISIM_GUEST_ABI int isim_icu_number_skeleton(const char *locale, const char *skel
     return r;
 }
 
+/* Apple's number formatting applies the locale's CLDR minimum grouping digits: es_ES, pl_PL and pt_PT write 1234 but
+ * 12.345 / 12 345 (measured on iOS 18.6 with String(format:locale:), NumberFormatter and FormatStyle: orchard's
+ * ProbeKit probe foundation.grouping.locales). ICU's legacy UNumberFormat keeps a minimum of 1 unless asked for the
+ * locale's strategy: UNUM_MINIMUM_GROUPING_DIGITS (22) = UNUM_MINIMUM_GROUPING_DIGITS_AUTO (-2), ICU 68 and later. */
+static void num_locale_grouping(UNumFmt *f) {
+    if (U.numSetAttr) U.numSetAttr(f, 22 /* UNUM_MINIMUM_GROUPING_DIGITS */, -2 /* UNUM_MINIMUM_GROUPING_DIGITS_AUTO */);
+}
+
 static UNumFmt *num_fmt(const char *locale, int style, const char *currency) {
     char key[320];
     snprintf(key, sizeof key, "num|%s|%d|%s", locale ? locale : "", style, currency ? currency : "");
@@ -634,6 +642,7 @@ static UNumFmt *num_fmt(const char *locale, int style, const char *currency) {
     UErr e = 0;
     f = U.numOpen(style, NULL, 0, locale, NULL, &e);
     if (FAIL(e) || !f) return NULL;
+    num_locale_grouping(f);
     if (currency && *currency) {
         ustr c;
         to_u(&c, currency);
@@ -726,6 +735,7 @@ static UNumFmt *num_fmt_configured(const char *locale, int style, const char *co
     UErr e = 0;
     UNumFmt *f = U.numOpen(style ? style : 1, NULL, 0, locale, NULL, &e);
     if (FAIL(e) || !f) return NULL;
+    num_locale_grouping(f);    /* before the formatter's own settings, which may change the grouping */
     if (!style) {
         UChar pound = '#';
         U.numApplyPattern(f, 0, &pound, 1, NULL, &e);

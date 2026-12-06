@@ -59,9 +59,13 @@ static void objcmix_checks(void) {
     CHECK(([[[NSString alloc] initWithFormat:@"%@" locale:fr, @1234.5] isEqualToString:@"1\u202f234,5"] &&
            [[[NSString alloc] initWithFormat:@"%d" locale:fr, 1234567] isEqualToString:@"1\u202f234\u202f567"] &&
            [[[NSString alloc] initWithFormat:@"%.1f" locale:nil, 1234.5] isEqualToString:@"1234.5"]));
-    CHECK(([[[NSString alloc] initWithFormat:@"%x" locale:de, 0x1234] isEqualToString:@"1234"] &&
-           [[[NSString alloc] initWithFormat:@"%d" locale:[NSLocale localeWithLocaleIdentifier:@"en_IN"], 1234567] isEqualToString:@"12,34,567"] &&
-           [[[NSString alloc] initWithFormat:@"%d %d" locale:[NSLocale localeWithLocaleIdentifier:@"es_ES"], 1234, 12345] isEqualToString:@"1234 12.345"]));
+    NSString *fmtHex = [[NSString alloc] initWithFormat:@"%x" locale:de, 0x1234];
+    NSString *fmtIN = [[NSString alloc] initWithFormat:@"%d" locale:[NSLocale localeWithLocaleIdentifier:@"en_IN"], 1234567];
+    NSString *fmtES = [[NSString alloc] initWithFormat:@"%d %d" locale:[NSLocale localeWithLocaleIdentifier:@"es_ES"], 1234, 12345];
+    printf("format-locale got: [%s] [%s] [%s]\n", fmtHex.UTF8String, fmtIN.UTF8String, fmtES.UTF8String);
+    CHECK([fmtHex isEqualToString:@"1234"]);                 /* %x is never localized */
+    CHECK([fmtIN isEqualToString:@"12,34,567"]);             /* Indian grouping (CLDR en_IN #,##,##0) */
+    CHECK([fmtES isEqualToString:@"1234 12.345"]);           /* minimum grouping digits 2 (CLDR es) */
     NSScanner *sc = [NSScanner scannerWithString:@"12.345000 x"];
     NSDecimal d;
     CHECK([sc scanDecimal:&d] && [NSDecimalString(&d, nil) isEqualToString:@"12.345"] && sc.scanLocation == 9 && ![sc scanDecimal:&d]);
