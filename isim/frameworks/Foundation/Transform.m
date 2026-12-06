@@ -1,10 +1,10 @@
-// isim Foundation: string transforms (-[NSString stringByApplyingTransform:reverse:], CFStringTransform). Adapted:
-// isim's own transliteration, not ICU's. A transform ID is one or more steps separated by ";" (ICU's syntax), each an
-// ID isim knows: normalization (NFD, NFC, NFKD, NFKC), removing combining marks, Latin-ASCII, Any-Latin (Greek,
-// Cyrillic, kana), Latin <-> Cyrillic, Greek, Hiragana, Katakana, Hiragana <-> Katakana, Fullwidth <-> Halfwidth and
-// Any-Hex/XML. Others (Mandarin, Hangul, Arabic, Hebrew, Thai, Unicode names, any ICU transform ID) go to the host's
-// ICU transliterator (isim_icu_transliterate); without ICU, or for an ID it does not know either, the transform fails
-// (nil, or false from CFStringTransform) and the string is unchanged.
+// isim Foundation: string transforms (-[NSString stringByApplyingTransform:reverse:], CFStringTransform). Passthrough
+// where the host has ICU: iOS's transforms are ICU transliterators, so every transform ID goes to the host's ICU
+// (isim_icu_transliterate) first. Adapted otherwise: isim's own transliteration, used without ICU or for an ID the
+// host's ICU does not know. A transform ID is one or more steps separated by ";" (ICU's syntax), each an ID isim knows:
+// normalization (NFD, NFC, NFKD, NFKC), removing combining marks, Latin-ASCII, Any-Latin (Greek, Cyrillic, kana),
+// Latin <-> Cyrillic, Greek, Hiragana, Katakana, Hiragana <-> Katakana, Fullwidth <-> Halfwidth and Any-Hex/XML;
+// for any other the transform fails (nil, or false from CFStringTransform) and the string is unchanged.
 #import <Foundation/Foundation.h>
 #import <CoreFoundation/CoreFoundation.h>
 #include <isim_host.h>
@@ -314,10 +314,12 @@ static NSString *icu_transform(NSString *s, NSString *transform, BOOL reverse) {
     free(out);
     return r;
 }
+/* iOS's transforms are ICU transliterators: the host's ICU gives them ("Hello" Latin-Katakana is "ヘッロ"); isim's own
+ * transliteration stands in without ICU, or for an ID the host's ICU does not know */
 NSString *isim_apply_transform(NSString *s, NSString *transform, BOOL reverse) {
     if (!s || !transform) return nil;
-    NSString *own = isim_apply_own_transform(s, transform, reverse);
-    return own ?: icu_transform(s, transform, reverse);
+    NSString *icu = icu_transform(s, transform, reverse);
+    return icu ?: isim_apply_own_transform(s, transform, reverse);
 }
 static NSString *isim_apply_own_transform(NSString *s, NSString *transform, BOOL reverse) {
     NSArray *steps = [transform componentsSeparatedByString:@";"];

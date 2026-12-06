@@ -290,12 +290,7 @@ static void merge_sort(id *a, id *tmp, NSUInteger n, NSComparisonResult (^cmp)(i
 - (NSEnumerator *)objectEnumerator { return array_enum(self, NO); }
 - (NSEnumerator *)reverseObjectEnumerator { return array_enum(self, YES); }
 - (id)mutableCopyWithZone:(NSZone *)z { return [[NSMutableArray alloc] initWithArray:self]; }
-- (NSString *)description {
-    NSMutableString *s = [NSMutableString stringWithString:@"(\n"];
-    for (NSUInteger i = 0; i < _count; i++) [s appendFormat:@"    %@%s\n", _items[i], i + 1 < _count ? "," : ""];
-    [s appendString:@")"];
-    return s;
-}
+- (NSString *)description { return [self descriptionWithLocale:nil indent:0]; }     /* Additions.m */
 @end
 
 @implementation NSMutableArray
@@ -502,13 +497,7 @@ static void hidx_compact(isim_hidx *x, id *keys, id *vals, NSUInteger *aux, NSUI
 - (NSEnumerator *)keyEnumerator { return array_enum([self allKeys], NO); }
 - (NSEnumerator *)objectEnumerator { return array_enum([self allValues], NO); }
 - (id)mutableCopyWithZone:(NSZone *)z { return [[NSMutableDictionary alloc] initWithDictionary:self]; }
-- (NSString *)description {
-    [self _isim_compact];
-    NSMutableString *s = [NSMutableString stringWithString:@"{\n"];
-    for (NSUInteger i = 0; i < _count; i++) [s appendFormat:@"    %@ = %@;\n", _keys[i], _vals[i]];
-    [s appendString:@"}"];
-    return s;
-}
+- (NSString *)description { return [self descriptionWithLocale:nil indent:0]; }     /* Additions.m */
 @end
 
 @implementation NSMutableDictionary
@@ -635,7 +624,7 @@ static void set_remove_slot(NSSet *s, NSUInteger slot) {
     return YES;
 }
 - (NSUInteger)hash { return _count; }
-- (NSString *)description { return [NSString stringWithFormat:@"{(%@)}", [[self allObjects] componentsJoinedByString:@", "]]; }
+- (NSString *)description { return [self descriptionWithLocale:nil indent:0]; }     /* Additions.m */
 @end
 
 @implementation NSMutableSet

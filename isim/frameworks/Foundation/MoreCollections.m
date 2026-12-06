@@ -349,7 +349,7 @@ static BOOL NSEqualRanges_isim(NSRange a, NSRange b) { return a.location == b.lo
 - (NSIndexSet *)indexesOfObjectsPassingTest:(BOOL (NS_NOESCAPE ^)(id obj, NSUInteger idx, BOOL *stop))predicate { return [_a indexesOfObjectsPassingTest:predicate]; }
 - (NSArray *)sortedArrayUsingComparator:(NSComparator NS_NOESCAPE)cmptr { return [_a sortedArrayUsingComparator:cmptr]; }
 - (NSArray *)sortedArrayUsingDescriptors:(NSArray<NSSortDescriptor *> *)d { return [_a sortedArrayUsingDescriptors:d]; }
-- (NSString *)description { return [NSString stringWithFormat:@"{(\n%@\n)}", [[_a valueForKey:@"description"] componentsJoinedByString:@",\n"]]; }
+- (NSString *)description { return [self descriptionWithLocale:nil indent:0]; }     /* Additions.m */
 @end
 @implementation NSMutableOrderedSet
 + (instancetype)orderedSetWithCapacity:(NSUInteger)n { return [self new]; }

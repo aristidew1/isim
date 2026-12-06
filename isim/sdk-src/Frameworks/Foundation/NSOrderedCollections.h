@@ -124,6 +124,8 @@ typedef NS_OPTIONS(NSUInteger, NSBinarySearchingOptions) {
 - (NSIndexSet *)indexesOfObjectsPassingTest:(BOOL (NS_NOESCAPE ^)(ObjectType obj, NSUInteger idx, BOOL *stop))predicate;
 - (NSArray<ObjectType> *)sortedArrayUsingComparator:(NSComparator NS_NOESCAPE)cmptr;
 - (NSArray<ObjectType> *)sortedArrayUsingDescriptors:(NSArray<NSSortDescriptor *> *)sortDescriptors;
+- (NSString *)descriptionWithLocale:(nullable id)locale;
+- (NSString *)descriptionWithLocale:(nullable id)locale indent:(NSUInteger)level;
 @end
 @interface NSMutableOrderedSet<ObjectType> : NSOrderedSet<ObjectType>
 - (void)insertObject:(ObjectType)object atIndex:(NSUInteger)idx;

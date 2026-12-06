@@ -318,7 +318,16 @@ static NSString *quoted(NSString *s) {
         if (_operand && [_function isEqualToString:@"valueForKeyPath:"] && _args.count == 1 && [_args[0] expressionType] == NSConstantValueExpressionType)
             return [NSString stringWithFormat:@"%@.%@", [_operand predicateFormat_isim], [_args[0] constantValue]];     /* $x.name */
         if (_operand) return [NSString stringWithFormat:@"FUNCTION(%@, %@%@%@)", [_operand predicateFormat_isim], quoted(_function), args.count ? @", " : @"", [args componentsJoinedByString:@", "]];
-        if (ops[_function] && _args.count == 2) return [NSString stringWithFormat:@"%@ %@ %@", args[0], ops[_function], args[1]];
+        if (ops[_function] && _args.count == 2) {
+            /* like iOS, an operand that is itself an arithmetic operation is parenthesized: "2 + (3 * 4)" */
+            NSMutableArray *operands = [args mutableCopy];
+            for (NSUInteger i = 0; i < 2; i++) {
+                NSExpression *a = _args[i];
+                if (a.expressionType == NSFunctionExpressionType && ops[a.function] && a.arguments.count == 2 && !a->_operand)
+                    operands[i] = [NSString stringWithFormat:@"(%@)", operands[i]];
+            }
+            return [NSString stringWithFormat:@"%@ %@ %@", operands[0], ops[_function], operands[1]];
+        }
         if ([_function isEqualToString:@"objectFrom:withIndex:"] && _args.count == 2) return [NSString stringWithFormat:@"%@[%@]", args[0], args[1]];
         if ([_function isEqualToString:@"castObject:toType:"] && _args.count == 2) return [NSString stringWithFormat:@"CAST(%@, %@)", args[0], args[1]];
         if (![_function hasSuffix:@":"]) return [NSString stringWithFormat:@"%@()", _function];

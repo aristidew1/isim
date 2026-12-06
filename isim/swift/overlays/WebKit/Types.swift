@@ -501,7 +501,7 @@ final class _WKSchemeTask: NSObject, WKURLSchemeTask {
         for (k, v) in (o["headers"] as? [String: String]) ?? [:] { rq.setValue(v, forHTTPHeaderField: k) }
         let task = _WKSchemeTask(id: id, request: rq)
         guard let wv = WKWebView._live(viewID), let h = wv.configuration.urlSchemeHandler(forURLScheme: u.scheme ?? "") else {
-            task.didFailWithError(URLError(.unsupportedURL)); return
+            task.didFailWithError(URLError._isimSystem(.unsupportedURL)); return
         }
         h.webView(wv, start: task)
     }

@@ -1,6 +1,8 @@
 // isim Foundation: JSONSerialization, JSONEncoder, JSONDecoder (self-authored, pure Swift).
 // JSONSerialization returns numbers as NSNumber and null as NSNull, like Apple's.
 
+import Darwin
+
 // MARK: - JSON values
 
 enum _JSON {
@@ -151,13 +153,16 @@ struct _JSONParser {
 struct _JSONWriter {
     var out = [UInt8]()
     let pretty: Bool, sorted: Bool, escapeSlashes: Bool
+    /// JSONSerialization writes a double with 17 significant digits ("%.17g": 0.1 is 0.10000000000000001), like iOS's;
+    /// JSONEncoder writes its shortest form.
+    var serialization = false
     mutating func write(_ v: _JSON, depth: Int = 0) {
         switch v {
         case .null: out += Array("null".utf8)
         case .bool(let x): out += Array((x ? "true" : "false").utf8)
         case .int(let x): out += Array(String(x).utf8)
         case .uint(let x): out += Array(String(x).utf8)
-        case .double(let x): out += Array(_JSONWriter.format(x).utf8)
+        case .double(let x): out += Array((serialization ? _JSONWriter.formatSerialization(x) : _JSONWriter.format(x)).utf8)
         case .string(let s): string(s)
         case .array(let items):
             if items.isEmpty { out += Array("[]".utf8); return }
@@ -207,9 +212,17 @@ struct _JSONWriter {
         }
         out.append(0x22)
     }
+    /// JSONEncoder: the number's description without a trailing ".0" (swift-foundation's rule): 1, -0, 0.1, 1e-07,
+    /// 1.2345678901234568e+17
     static func format(_ d: Double) -> String {
-        if d.isFinite, d == d.rounded(), abs(d) < 1e15 { return String(Int64(d)) }
-        return String(d)
+        var s = d.description
+        if s.hasSuffix(".0") { s.removeLast(2) }
+        return s
+    }
+    static func formatSerialization(_ d: Double) -> String {
+        var buf = [CChar](repeating: 0, count: 32)
+        _ = withVaList([d]) { vsnprintf(&buf, buf.count, "%.17g", $0) }
+        return String(cString: buf)
     }
 }
 
@@ -247,7 +260,7 @@ open class JSONSerialization: NSObject {
             switch v { case .array, .object: break; default: throw NSError(domain: NSCocoaErrorDomain, code: 3851, userInfo: [NSLocalizedDescriptionKey: "Invalid top-level type in JSON write"]) }
         }
         var w = _JSONWriter(pretty: options.contains(.prettyPrinted), sorted: options.contains(.sortedKeys),
-                            escapeSlashes: !options.contains(.withoutEscapingSlashes))
+                            escapeSlashes: !options.contains(.withoutEscapingSlashes), serialization: true)
         w.write(v)
         return Data(w.out)
     }
@@ -425,6 +438,12 @@ final class _JSONEncoderImpl: Encoder {
         }
     }
 
+    /// A Float is written in its own shortest form (0.1, not 0.10000000149011612), like swift-foundation's encoder: the
+    /// double nearest to that decimal prints back as it.
+    func boxFloat(_ f: Float) throws -> _JSON {
+        guard f.isFinite, let d = Double(f.description) else { return try boxDouble(Double(f)) }
+        return try boxDouble(d)
+    }
     func boxDouble(_ d: Double) throws -> _JSON {
         if d.isFinite { return .double(d) }
         if case .convertToString(let pos, let neg, let nan) = options.nonConformingFloatEncodingStrategy {
@@ -477,7 +496,7 @@ struct _KeyedEncoder<Key: CodingKey>: KeyedEncodingContainerProtocol {
     mutating func encode(_ v: Bool, forKey k: Key) throws { put(k, .bool(v)) }
     mutating func encode(_ v: String, forKey k: Key) throws { put(k, .string(v)) }
     mutating func encode(_ v: Double, forKey k: Key) throws { put(k, try encoder.boxDouble(v)) }
-    mutating func encode(_ v: Float, forKey k: Key) throws { put(k, try encoder.boxDouble(Double(v))) }
+    mutating func encode(_ v: Float, forKey k: Key) throws { put(k, try encoder.boxFloat(v)) }
     mutating func encode(_ v: Int, forKey k: Key) throws { put(k, .int(Int64(v))) }
     mutating func encode(_ v: Int8, forKey k: Key) throws { put(k, .int(Int64(v))) }
     mutating func encode(_ v: Int16, forKey k: Key) throws { put(k, .int(Int64(v))) }
@@ -514,7 +533,7 @@ struct _UnkeyedEncoder: UnkeyedEncodingContainer {
     mutating func encode(_ v: Bool) throws { put(.bool(v)) }
     mutating func encode(_ v: String) throws { put(.string(v)) }
     mutating func encode(_ v: Double) throws { put(try encoder.boxDouble(v)) }
-    mutating func encode(_ v: Float) throws { put(try encoder.boxDouble(Double(v))) }
+    mutating func encode(_ v: Float) throws { put(try encoder.boxFloat(v)) }
     mutating func encode(_ v: Int) throws { put(.int(Int64(v))) }
     mutating func encode(_ v: Int8) throws { put(.int(Int64(v))) }
     mutating func encode(_ v: Int16) throws { put(.int(Int64(v))) }
@@ -552,7 +571,7 @@ struct _SingleEncoder: SingleValueEncodingContainer {
     mutating func encode(_ v: Bool) throws { put(.bool(v)) }
     mutating func encode(_ v: String) throws { put(.string(v)) }
     mutating func encode(_ v: Double) throws { put(try encoder.boxDouble(v)) }
-    mutating func encode(_ v: Float) throws { put(try encoder.boxDouble(Double(v))) }
+    mutating func encode(_ v: Float) throws { put(try encoder.boxFloat(v)) }
     mutating func encode(_ v: Int) throws { put(.int(Int64(v))) }
     mutating func encode(_ v: Int8) throws { put(.int(Int64(v))) }
     mutating func encode(_ v: Int16) throws { put(.int(Int64(v))) }

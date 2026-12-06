@@ -67,6 +67,35 @@ static uint32_t strip_diacritic(uint32_t c) {
 }
 
 typedef struct { uint32_t *cp; NSUInteger *u16; NSUInteger n; } scalars_t;   /* scalars + their UTF-16 offsets */
+/* width folding (NSWidthInsensitiveSearch): the characters whose Unicode compatibility decomposition is <wide> or
+ * <narrow> (UnicodeData.txt) map to it: fullwidth ASCII and symbols to ASCII and Latin-1, the ideographic space to a
+ * space, halfwidth katakana, CJK punctuation and Hangul to their normal forms */
+static uint32_t width_fold(uint32_t c) {
+    static const uint16_t narrow_kana[] = {         /* U+FF61 ... U+FF9F */
+        0x3002, 0x300C, 0x300D, 0x3001, 0x30FB, 0x30F2, 0x30A1, 0x30A3, 0x30A5, 0x30A7, 0x30A9, 0x30E3, 0x30E5, 0x30E7, 0x30C3,
+        0x30FC, 0x30A2, 0x30A4, 0x30A6, 0x30A8, 0x30AA, 0x30AB, 0x30AD, 0x30AF, 0x30B1, 0x30B3, 0x30B5, 0x30B7, 0x30B9, 0x30BB,
+        0x30BD, 0x30BF, 0x30C1, 0x30C4, 0x30C6, 0x30C8, 0x30CA, 0x30CB, 0x30CC, 0x30CD, 0x30CE, 0x30CF, 0x30D2, 0x30D5, 0x30D8,
+        0x30DB, 0x30DE, 0x30DF, 0x30E0, 0x30E1, 0x30E2, 0x30E4, 0x30E6, 0x30E8, 0x30E9, 0x30EA, 0x30EB, 0x30EC, 0x30ED, 0x30EF,
+        0x30F3, 0x3099, 0x309A,
+    };
+    static const uint16_t wide_signs[] = { 0x00A2, 0x00A3, 0x00AC, 0x00AF, 0x00A6, 0x00A5, 0x20A9 };          /* U+FFE0 ... U+FFE6 */
+    static const uint16_t narrow_signs[] = { 0x2502, 0x2190, 0x2191, 0x2192, 0x2193, 0x25A0, 0x25CB };       /* U+FFE8 ... U+FFEE */
+    if (c < 0x3000 || (c > 0x3000 && c < 0xFF01) || c > 0xFFEE) return c;
+    if (c == 0x3000) return 0x20;
+    if (c <= 0xFF5E) return c - 0xFEE0;
+    if (c == 0xFF5F) return 0x2985;
+    if (c == 0xFF60) return 0x2986;
+    if (c <= 0xFF9F) return narrow_kana[c - 0xFF61];
+    if (c == 0xFFA0) return 0x3164;                                         /* halfwidth Hangul filler */
+    if (c <= 0xFFBE) return c - 0xFFA1 + 0x3131;                            /* consonants */
+    if (c >= 0xFFC2 && c <= 0xFFC7) return c - 0xFFC2 + 0x314F;             /* vowels */
+    if (c >= 0xFFCA && c <= 0xFFCF) return c - 0xFFCA + 0x3155;
+    if (c >= 0xFFD2 && c <= 0xFFD7) return c - 0xFFD2 + 0x315B;
+    if (c >= 0xFFDA && c <= 0xFFDC) return c - 0xFFDA + 0x3161;
+    if (c >= 0xFFE0 && c <= 0xFFE6) return wide_signs[c - 0xFFE0];
+    if (c >= 0xFFE8) return narrow_signs[c - 0xFFE8];
+    return c;
+}
 static scalars_t scalars_of(NSString *s, NSStringCompareOptions mask) {
     NSUInteger n; const char *b = [s _isim_bytes:&n];
     scalars_t r = { malloc(sizeof(uint32_t) * (n + 1)), malloc(sizeof(NSUInteger) * (n + 1)), 0 };
@@ -79,6 +108,7 @@ static scalars_t scalars_of(NSString *s, NSStringCompareOptions mask) {
         while (extra-- > 0 && i < n) cp = (cp << 6) | ((unsigned char)b[i++] & 0x3F);
         if ((mask & NSDiacriticInsensitiveSearch) && cp >= 0x300 && cp <= 0x36F) { u++; continue; }   /* combining marks */
         if (mask & NSDiacriticInsensitiveSearch) cp = strip_diacritic(cp);
+        if (mask & NSWidthInsensitiveSearch) cp = width_fold(cp);
         if (mask & NSCaseInsensitiveSearch) cp = isim_case_map(cp, 0);
         r.cp[r.n] = cp; r.u16[r.n] = u; r.n++;
         u += cp >= 0x10000 ? 2 : 1;
@@ -131,6 +161,12 @@ static scalars_t scalars_of(NSString *s, NSStringCompareOptions mask) {
         [a getCharacters:ua range:NSMakeRange(0, na)];
         [b getCharacters:ub range:NSMakeRange(0, nb)];
         int r = isim_icu_collate(ident.UTF8String, ua, (int)na, ub, (int)nb, flags);
+        /* forced ordering: strings equal without case / diacritics are ordered by the collation with them, so
+         * "file1" sorts before "File1" (lowercase first, localizedStandardCompare: on iOS), then by code points */
+        if (r == 0 && (mask & NSForcedOrderingSearch) && (flags & 3)) {
+            int strict = isim_icu_collate(ident.UTF8String, ua, (int)na, ub, (int)nb, flags & ~3);
+            if (strict != -2) r = strict;
+        }
         free(ua); free(ub);
         if (r != -2) {
             if (r == 0 && (mask & NSForcedOrderingSearch)) return [a compare:b options:0];

@@ -78,6 +78,21 @@ public struct Data: Hashable, Sendable, RandomAccessCollection, MutableCollectio
             out.append(i + 2 < count ? Data.alphabet[Int(b2 & 63)] : UInt8(ascii: "="))
             i += 3
         }
+        // lines of 64 or 76 characters, ended by CR LF unless one of the two is chosen (none after the last line)
+        let lineLength = options.contains(.lineLength64Characters) ? 64 : options.contains(.lineLength76Characters) ? 76 : 0
+        if lineLength > 0, out.count > lineLength {
+            let cr = options.contains(.endLineWithCarriageReturn) || !options.contains(.endLineWithLineFeed)
+            let lf = options.contains(.endLineWithLineFeed) || !options.contains(.endLineWithCarriageReturn)
+            var lines = [UInt8](); lines.reserveCapacity(out.count + out.count / lineLength * 2)
+            for (n, c) in out.enumerated() {
+                if n > 0, n % lineLength == 0 {
+                    if cr { lines.append(0x0D) }
+                    if lf { lines.append(0x0A) }
+                }
+                lines.append(c)
+            }
+            out = lines
+        }
         return String(decoding: out, as: UTF8.self)
     }
     public func base64EncodedData(options: Base64EncodingOptions = []) -> Data { Data(base64EncodedString(options: options).utf8) }
@@ -117,19 +132,26 @@ public struct Data: Hashable, Sendable, RandomAccessCollection, MutableCollectio
         public static let completeFileProtection = WritingOptions(rawValue: 0x20000000)
     }
     public init(contentsOf url: URL, options: ReadingOptions = []) throws {
-        guard url.isFileURL || url.scheme == nil else { throw _fileError(256, url.absoluteString, "Only file URLs can be read on isim") }
-        guard let d = _readFile(url.path) else { throw _fileError(260, url.path, "The file couldn’t be opened because there is no such file.") }
+        guard url.isFileURL || url.scheme == nil else { throw _fileError(256, url) }        // isim reads file URLs only
+        guard let f = fopen(url.path, "rb") else { throw _fileError(_readErrorCode(errno), url, errno: errno) }
+        fclose(f)
+        guard let d = _readFile(url.path) else { throw _fileError(256, url, errno: errno) }
         self = d
     }
     public func write(to url: URL, options: WritingOptions = []) throws {
         let path = url.path
-        if options.contains(.withoutOverwriting), access(path, F_OK) == 0 { throw _fileError(516, path, "The file already exists.") }
+        if options.contains(.withoutOverwriting), access(path, F_OK) == 0 { throw _fileError(516, url, errno: 17 /* EEXIST */) }
         let target = options.contains(.atomic) ? path + ".isim-tmp-\(getpid())" : path
-        guard let f = fopen(target, "wb") else { throw _fileError(642, path, "You don’t have permission to save the file.") }
+        guard let f = fopen(target, "wb") else { throw _fileError(_writeErrorCode(errno), url, errno: errno) }
         let written = bytes.withUnsafeBytes { fwrite($0.baseAddress, 1, $0.count, f) }
+        let writeErrno = written == count ? 0 : errno
         fclose(f)
-        guard written == count else { unlink(target); throw _fileError(640, path, "The file couldn’t be saved.") }
-        if options.contains(.atomic), rename(target, path) != 0 { unlink(target); throw _fileError(640, path, "The file couldn’t be saved.") }
+        guard written == count else { unlink(target); throw _fileError(_writeErrorCode(writeErrno), url, errno: writeErrno) }
+        if options.contains(.atomic), rename(target, path) != 0 {
+            let e = errno
+            unlink(target)
+            throw _fileError(_writeErrorCode(e), url, errno: e)
+        }
     }
 }
 
@@ -154,8 +176,35 @@ extension Array: ContiguousBytes where Element == UInt8 {}
 public let NSCocoaErrorDomain = "NSCocoaErrorDomain"
 // NSFilePathErrorKey is Foundation's Objective-C constant (NSError.h); apps built with isim 0.36 or earlier call this getter
 @_silgen_name("$s10Foundation18NSFilePathErrorKeySSvg") @usableFromInline func _abi036_NSFilePathErrorKey() -> String { NSFilePathErrorKey }
-func _fileError(_ code: Int, _ path: String, _ message: String) -> NSError {
-    NSError(domain: NSCocoaErrorDomain, code: code, userInfo: [NSLocalizedDescriptionKey: message, NSFilePathErrorKey: path])
+/// A Cocoa file error as Foundation's file APIs make one: the path (file URLs), the URL and the POSIX error underneath,
+/// and no message of its own: NSError's NSCocoaErrorDomain messages give its localizedDescription ("The file “a.txt”
+/// couldn’t be opened because there is no such file.").
+func _fileError(_ code: Int, _ url: URL, errno e: Int32 = 0, extra: [String: Any] = [:]) -> NSError {
+    var info = extra
+    if url.isFileURL { info[NSFilePathErrorKey] = url.path }
+    info[NSURLErrorKey] = url
+    if e != 0 { info[NSUnderlyingErrorKey] = NSError(domain: NSPOSIXErrorDomain, code: Int(e), userInfo: nil) }
+    return NSError(domain: NSCocoaErrorDomain, code: code, userInfo: info)
+}
+/// The Cocoa code of a failed read: NSFileReadNoSuchFileError, NSFileReadNoPermissionError, else NSFileReadUnknownError.
+func _readErrorCode(_ e: Int32) -> Int {
+    switch e {
+    case 2, 20: return 260          // ENOENT, ENOTDIR
+    case 1, 13: return 257          // EPERM, EACCES
+    default: return 256
+    }
+}
+/// The Cocoa code of a failed write: no such folder (NSFileNoSuchFileError), no permission, exists, out of space,
+/// read-only volume, else NSFileWriteUnknownError.
+func _writeErrorCode(_ e: Int32) -> Int {
+    switch e {
+    case 2, 20: return 4            // ENOENT, ENOTDIR
+    case 1, 13: return 513          // EPERM, EACCES
+    case 17: return 516             // EEXIST
+    case 28: return 640             // ENOSPC
+    case 30: return 642             // EROFS
+    default: return 512
+    }
 }
 func _readFile(_ path: String) -> Data? {
     guard let f = fopen(path, "rb") else { return nil }
@@ -201,7 +250,20 @@ extension String {
         public static let utf16BigEndian = Encoding(rawValue: 0x90000100)
         public static let utf16LittleEndian = Encoding(rawValue: 0x94000100)
         public static let utf32 = Encoding(rawValue: 0x8c000100)
-        public var description: String { "String.Encoding(\(rawValue))" }
+        public static let utf32BigEndian = Encoding(rawValue: 0x98000100)
+        public static let utf32LittleEndian = Encoding(rawValue: 0x9c000100)
+        public static let japaneseEUC = Encoding(rawValue: 3)
+        public static let symbol = Encoding(rawValue: 6)
+        public static let shiftJIS = Encoding(rawValue: 8)
+        public static let isoLatin2 = Encoding(rawValue: 9)
+        public static let windowsCP1251 = Encoding(rawValue: 11)
+        public static let windowsCP1253 = Encoding(rawValue: 13)
+        public static let windowsCP1254 = Encoding(rawValue: 14)
+        public static let windowsCP1250 = Encoding(rawValue: 15)
+        public static let iso2022JP = Encoding(rawValue: 21)
+        public static let macOSRoman = Encoding(rawValue: 30)
+        /// The encoding's name, like iOS: "Unicode (UTF-8)"
+        public var description: String { NSString.localizedName(ofStringEncoding: rawValue) }
     }
 
     public init?(data: Data, encoding: Encoding) {
@@ -212,8 +274,11 @@ extension String {
         case .ascii, .nonLossyASCII:
             guard data.bytes.allSatisfy({ $0 < 0x80 }) else { return nil }
             self = String(decoding: data.bytes, as: UTF8.self)
-        case .isoLatin1, .windowsCP1252:
+        case .isoLatin1:
             self = String(String.UnicodeScalarView(data.bytes.map { Unicode.Scalar($0) }))
+        case .windowsCP1252, .macOSRoman:               // NSString's tables (0x80 is "€" in Windows Latin 1)
+            guard let s = NSString(data: data, encoding: encoding.rawValue) else { return nil }
+            self = s as String
         case .utf16, .utf16LittleEndian, .utf16BigEndian:
             var b = data.bytes[...]
             var big = encoding == .utf16BigEndian
@@ -226,6 +291,22 @@ extension String {
             var i = b.startIndex
             while i < b.endIndex { let x = UInt16(b[i]), y = UInt16(b[i + 1]); units.append(big ? x << 8 | y : y << 8 | x); i += 2 }
             self = String(decoding: units, as: UTF16.self)
+        case .utf32, .utf32LittleEndian, .utf32BigEndian:
+            var b = data.bytes[...]
+            var big = encoding == .utf32BigEndian
+            if encoding == .utf32, b.count >= 4 {
+                if b.prefix(4).elementsEqual([0x00, 0x00, 0xFE, 0xFF]) { big = true; b = b.dropFirst(4) }
+                else if b.prefix(4).elementsEqual([0xFF, 0xFE, 0x00, 0x00]) { b = b.dropFirst(4) }
+            }
+            guard b.count % 4 == 0 else { return nil }
+            var scalars = String.UnicodeScalarView()
+            var i = b.startIndex
+            while i < b.endIndex {
+                let q = b[i..<i + 4].map { UInt32($0) }
+                guard let u = Unicode.Scalar(big ? q[0] << 24 | q[1] << 16 | q[2] << 8 | q[3] : q[3] << 24 | q[2] << 16 | q[1] << 8 | q[0]) else { return nil }
+                scalars.append(u); i += 4
+            }
+            self = String(scalars)
         default:
             return nil
         }
@@ -239,15 +320,26 @@ extension String {
             var out = [UInt8]()
             for s in unicodeScalars { if s.value < 0x80 { out.append(UInt8(s.value)) } else if allowLossyConversion { out.append(UInt8(ascii: "?")) } else { return nil } }
             return Data(out)
-        case .isoLatin1, .windowsCP1252:
+        case .isoLatin1:
             var out = [UInt8]()
             for s in unicodeScalars { if s.value < 0x100 { out.append(UInt8(s.value)) } else if allowLossyConversion { out.append(UInt8(ascii: "?")) } else { return nil } }
             return Data(out)
+        case .windowsCP1252, .macOSRoman:               // NSString's tables ("€" is 0x80 in Windows Latin 1)
+            return (self as NSString).data(using: encoding.rawValue, allowLossyConversion: allowLossyConversion)
         case .utf16, .utf16LittleEndian, .utf16BigEndian:
             var out = [UInt8]()
             let big = encoding == .utf16BigEndian
             if encoding == .utf16 { out += [0xFF, 0xFE] }
             for u in utf16 { if big { out += [UInt8(u >> 8), UInt8(u & 0xFF)] } else { out += [UInt8(u & 0xFF), UInt8(u >> 8)] } }
+            return Data(out)
+        case .utf32, .utf32LittleEndian, .utf32BigEndian:      // .utf32: a byte-order mark, then little-endian
+            var out = [UInt8]()
+            let big = encoding == .utf32BigEndian
+            if encoding == .utf32 { out += [0xFF, 0xFE, 0x00, 0x00] }
+            for u in unicodeScalars.map(\.value) {
+                let b = [UInt8(u >> 24), UInt8(u >> 16 & 0xFF), UInt8(u >> 8 & 0xFF), UInt8(u & 0xFF)]
+                out += big ? b : b.reversed()
+            }
             return Data(out)
         default: return nil
         }
@@ -260,14 +352,14 @@ extension String {
 
     public init(contentsOf url: URL, encoding: Encoding) throws {
         let d = try Data(contentsOf: url)
-        guard let s = String(data: d, encoding: encoding) else { throw _fileError(261, url.path, "The file couldn’t be opened using the specified text encoding.") }
+        guard let s = String(data: d, encoding: encoding) else { throw _fileError(261, url, extra: [NSStringEncodingErrorKey: encoding.rawValue]) }
         self = s
     }
     public init(contentsOf url: URL) throws { try self.init(contentsOf: url, encoding: .utf8) }
     public init(contentsOfFile path: String, encoding: Encoding) throws { try self.init(contentsOf: URL(fileURLWithPath: path), encoding: encoding) }
     public init(contentsOfFile path: String) throws { try self.init(contentsOf: URL(fileURLWithPath: path), encoding: .utf8) }
     public func write(to url: URL, atomically: Bool, encoding: Encoding) throws {
-        guard let d = data(using: encoding) else { throw _fileError(517, url.path, "The file couldn’t be saved using the specified text encoding.") }
+        guard let d = data(using: encoding) else { throw _fileError(517, url, extra: [NSStringEncodingErrorKey: encoding.rawValue]) }
         try d.write(to: url, options: atomically ? .atomic : [])
     }
     public func write(toFile path: String, atomically: Bool, encoding: Encoding) throws {

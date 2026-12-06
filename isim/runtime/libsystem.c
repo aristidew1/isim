@@ -158,6 +158,11 @@ static int d_statx(int dirfd, const char *p, int flags, struct d_stat *d) {
     d->st_atim = ts_of(h.stx_atime); d->st_mtim = ts_of(h.stx_mtime); d->st_ctim = ts_of(h.stx_ctime);
     d->st_birthtim = (h.stx_mask & STATX_BTIME) ? ts_of(h.stx_btime) : ts_before(d->st_mtim, d->st_ctim) ? d->st_mtim : d->st_ctim;
     d->st_size = (int64_t)h.stx_size; d->st_blocks = (int64_t)h.stx_blocks; d->st_blksize = (int32_t)h.stx_blksize;
+    /* linux-only: the file flags (chflags) from the attributes statx reports: immutable and append-only are the system
+     * flags (setting them takes privilege on Linux, like SF_IMMUTABLE / SF_APPEND), no-dump the user flag */
+    if (h.stx_attributes_mask & h.stx_attributes & STATX_ATTR_IMMUTABLE) d->st_flags |= 0x00020000;     /* SF_IMMUTABLE */
+    if (h.stx_attributes_mask & h.stx_attributes & STATX_ATTR_APPEND) d->st_flags |= 0x00040000;        /* SF_APPEND */
+    if (h.stx_attributes_mask & h.stx_attributes & STATX_ATTR_NODUMP) d->st_flags |= 0x00000001;        /* UF_NODUMP */
     return 0;
 }
 ISIM_GUEST_ABI static int d_stat(const char *p, struct d_stat *d) { return d_statx(AT_FDCWD, p, 0, d); }
@@ -506,6 +511,13 @@ void libsystem_init(int argc, char **argv) {
 }
 
 extern int __cxa_atexit(void (*f)(void *), void *arg, void *dso);
+/* libm: correctly rounded cbrt and sinh (CORE-MATH, MIT: runtime/libm_coremath_*.c) where the host's are not: iOS gives
+ * cbrt(27) == 3 and sinh(2) == 3.6268604078470186, the correctly rounded results, glibc 1 ulp more (orchard's ProbeKit
+ * reference, Xcode 26.3 / iOS 18.6). The rest of libm is the host's: iOS's tan(1.5), for one, is not correctly rounded
+ * (14.10141994717172, 1 ulp from 14.101419947171719), so a correctly rounded libm would not match it either. */
+double cr_cbrt(double), cr_sinh(double);
+ISIM_GUEST_ABI static double d_cbrt(double x) { return cr_cbrt(x); }
+ISIM_GUEST_ABI static double d_sinh(double x) { return cr_sinh(x); }
 #define P(n) { "_" #n, (void *)n, "passthrough" }
 #define A(n, f) { n, (void *)f, "adapted" }
 #define S(n, f) { n, (void *)f, "stub" }
@@ -568,7 +580,7 @@ static const struct shim libsystem_table[] = {
     P(cosh),
     P(coshf),
     P(coshl),
-    P(sinh),
+    A("_sinh", d_sinh),
     P(sinhf),
     P(sinhl),
     P(tanh),
@@ -598,7 +610,7 @@ static const struct shim libsystem_table[] = {
     P(logb),
     P(logbf),
     P(logbl),
-    P(cbrt),
+    A("_cbrt", d_cbrt),
     P(cbrtf),
     P(cbrtl),
     P(fabs),

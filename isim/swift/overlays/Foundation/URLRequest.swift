@@ -87,11 +87,18 @@ public struct URLError: Error, CustomNSError, LocalizedError, Hashable, @uncheck
     }
     public let code: Code
     public let errorUserInfo: [String: Any]
+    /// As on iOS, the error has the userInfo it is given: `URLError(.timedOut).localizedDescription` is
+    /// "The operation couldn’t be completed. (NSURLErrorDomain error -1001.)". The messages ("The request timed out.")
+    /// are in the userInfo of the errors the URL loading system makes (CFNetwork's), see `_isimSystem(_:userInfo:)`.
     public init(_ code: Code, userInfo: [String: Any] = [:]) {
         self.code = code
+        errorUserInfo = userInfo
+    }
+    /// An error of the URL loading system (URLSession, WebKit): CFNetwork's message as its NSLocalizedDescription.
+    public static func _isimSystem(_ code: Code, userInfo: [String: Any] = [:]) -> URLError {
         var info = userInfo
-        if info[NSLocalizedDescriptionKey] == nil { info[NSLocalizedDescriptionKey] = URLError._message(code) }
-        errorUserInfo = info
+        if info[NSLocalizedDescriptionKey] == nil, let m = _message(code) { info[NSLocalizedDescriptionKey] = m }
+        return URLError(code, userInfo: info)
     }
     public static var errorDomain: String { NSURLErrorDomain }
     public var errorCode: Int { code.rawValue }
@@ -105,7 +112,7 @@ public struct URLError: Error, CustomNSError, LocalizedError, Hashable, @uncheck
     public static func == (a: URLError, b: URLError) -> Bool { a.code == b.code }
     public func hash(into h: inout Hasher) { h.combine(code) }
 
-    static func _message(_ c: Code) -> String {
+    static func _message(_ c: Code) -> String? {
         switch c {
         case .cancelled: return "cancelled"
         case .badURL: return "bad URL"
@@ -126,14 +133,14 @@ public struct URLError: Error, CustomNSError, LocalizedError, Hashable, @uncheck
         case .clientCertificateRequired: return "The server requires a client certificate."
         case .appTransportSecurityRequiresSecureConnection: return "The resource could not be loaded because the App Transport Security policy requires the use of a secure connection."
         case .cannotWriteToFile: return "cannot write to file"
-        default: return "The operation couldn’t be completed. (NSURLErrorDomain error \(c.rawValue).)"
+        default: return nil         // no message: the generic one
         }
     }
     static func _make(_ raw: Int, url: URL?, detail: String? = nil) -> URLError {
         var info: [String: Any] = [:]
         if let url { info[NSURLErrorFailingURLErrorKey] = url; info[NSURLErrorFailingURLStringErrorKey] = url.absoluteString }
         if let detail, !detail.isEmpty { info["NSDebugDescription"] = detail }
-        return URLError(Code(rawValue: raw), userInfo: info)
+        return URLError._isimSystem(Code(rawValue: raw), userInfo: info)
     }
 }
 extension URLError {

@@ -54,6 +54,97 @@ func formatScannerChecks() {
     var dec = Decimal()
     check(Scanner(string: "12.345000 x").scanDecimal(&dec) && dec == Decimal(string: "12.345"), "Scanner.scanDecimal(_:)")
     check(NSCoder.string(for: CGRect(x: 0, y: 0, width: 1, height: 2)) == "{{0, 0}, {1, 2}}" && NSCoder.string(for: CGPoint(x: 3, y: 4)) == "{3, 4}", "NSCoder.string(for:) (NSStringFromCGRect / CGPoint)")
+
+/// NSError's NSCocoaErrorDomain messages, file errors and URLError as on iOS 18.6 (orchard's ProbeKit reference)
+func errorTextChecks() {
+    check(CocoaError(.fileNoSuchFile).localizedDescription == "The file doesn’t exist."
+          && CocoaError(.fileWriteNoPermission).localizedDescription == "The file couldn’t be saved because you don’t have permission."
+          && CocoaError(.coderReadCorrupt).localizedDescription == "The data couldn’t be read because it isn’t in the correct format.",
+          "CocoaError messages (NSError's NSCocoaErrorDomain provider)")
+    check(URLError(.timedOut).localizedDescription == "The operation couldn’t be completed. (NSURLErrorDomain error -1001.)"
+          && NSError(domain: NSURLErrorDomain, code: NSURLErrorBadServerResponse).localizedDescription == "The operation couldn’t be completed. (NSURLErrorDomain error -1011.)",
+          "URLError(code) has only the userInfo it is given")
+    do { _ = try String(contentsOfFile: "/nonexistent/orchard.txt", encoding: .utf8); check(false, "missing file read") }
+    catch {
+        let e = error as NSError, under = e.userInfo[NSUnderlyingErrorKey] as? NSError
+        check(e.domain == NSCocoaErrorDomain && e.code == 260 && e.localizedDescription == "The file “orchard.txt” couldn’t be opened because there is no such file.",
+              "missing file read: NSFileReadNoSuchFileError with the file name")
+        check(under?.domain == NSPOSIXErrorDomain && under?.code == 2 && e.userInfo[NSFilePathErrorKey] as? String == "/nonexistent/orchard.txt",
+              "missing file read: NSFilePath and the POSIX error underneath")
+    }
+    check(String(describing: NSError(domain: "Orchard", code: 7)) == "Error Domain=Orchard Code=7 \"(null)\"", "NSError description without a message")
+}
+
+/// Collection and Locale descriptions as iOS 18.6 prints them (ProbeKit reference; key order and quoting: Apple's
+/// -descriptionWithLocale:indent: documentation)
+func descriptionChecks() {
+    check(NSSet(array: [1]).description == "{(\n    1\n)}", "NSSet description")
+    check((["k": ["x": 1]] as NSDictionary).description == "{\n    k =     {\n        x = 1;\n    };\n}", "nested NSDictionary description")
+    check((["b": 1, "a": "x y"] as NSDictionary).description == "{\n    a = \"x y\";\n    b = 1;\n}", "NSDictionary description: sorted keys, quoted string")
+    check(String(describing: Locale(identifier: "fr_FR")) == "fr_FR (fixed fr_FR)", "Locale description")
+}
+
+/// String case, encodings, folding, transforms and Finder order as on iOS 18.6 (ProbeKit reference)
+func stringBehaviourChecks() {
+    check("hello wORLD".capitalized == "Hello World" && "ǆ".capitalized == "ǅ" && "ﬁ".uppercased() == "FI", "String.capitalized titlecases words")
+    check("Grüße €".data(using: .windowsCP1252)?.count == 7 && String(data: Data([0x80]), encoding: .windowsCP1252) == "€",
+          "String.Encoding.windowsCP1252 (0x80 is the euro sign)")
+    check(String.Encoding.utf8.description == "Unicode (UTF-8)" && String(data: "a€".data(using: .utf32BigEndian)!, encoding: .utf32BigEndian) == "a€",
+          "String.Encoding names, UTF-32")
+    check("Ｆｕｌｌ".folding(options: .widthInsensitive, locale: nil) == "Full", "folding(options: .widthInsensitive)")
+    check("Hello".applyingTransform(.latinToKatakana, reverse: false) == "ヘッロ", "applyingTransform(.latinToKatakana) (ICU)")
+    check(["file10", "file2", "File1", "file1", "file1.txt"].sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+          == ["file1", "File1", "file1.txt", "file2", "file10"], "localizedStandardCompare: lowercase first among equals")
+}
+
+/// URL path operations, relative URLs and percent encoding as on iOS 18.6 (ProbeKit reference)
+func urlBehaviourChecks() {
+    let u = URL(string: "https://user:pass@example.com:8443/path/to/file.tar.gz?x=1&y=2#frag")!
+    check(u.deletingLastPathComponent().absoluteString == "https://user:pass@example.com:8443/path/to/?x=1&y=2#frag"
+          && u.deletingPathExtension().lastPathComponent == "file.tar", "URL.deletingLastPathComponent / deletingPathExtension keep the rest")
+    let rel = URL(string: "../c", relativeTo: URL(string: "https://ex.com/a/b/")!)!
+    check(rel.relativeString == "../c" && rel.absoluteString == "https://ex.com/a/c" && rel.baseURL?.absoluteString == "https://ex.com/a/b/",
+          "a relative URL keeps its string and base")
+    check(URL(fileURLWithPath: "/tmp/../tmp/./a b.txt").path(percentEncoded: true) == "/tmp/../tmp/./a%20b.txt", "URL.path(percentEncoded: true)")
+    check("a b&c=d/é?".addingPercentEncoding(withAllowedCharacters: .alphanumerics) == "a%20b%26c%3Dd%2F%C3%A9%3F",
+          "addingPercentEncoding encodes every non-ASCII character")
+    check(URL(string: "HTTPS://EXAMPLE.COM:443/Path")!.scheme == "HTTPS", "URL keeps the scheme as written")
+}
+
+/// JSON numbers as iOS 18.6 writes them (ProbeKit reference)
+func jsonNumberChecks() {
+    check(String(data: try! JSONEncoder().encode([0.1, 1.0 / 3.0, -0.0, 1e-7]), encoding: .utf8) == "[0.1,0.3333333333333333,-0,1e-07]", "JSONEncoder doubles")
+    check(String(data: try! JSONSerialization.data(withJSONObject: ["d": 0.1, "n": 1, "a": [1, 2.5]], options: [.sortedKeys]), encoding: .utf8)
+          == "{\"a\":[1,2.5],\"d\":0.10000000000000001,\"n\":1}", "JSONSerialization doubles (17 digits)")
+}
+
+/// KVC averages, Decimal to Double, NSExpression and Data text as on iOS 18.6 (ProbeKit reference)
+func valueBehaviourChecks() {
+    let ages: NSArray = [["age": 31], ["age": 40], ["age": 20]]
+    check(String(describing: ages.value(forKeyPath: "@avg.age") ?? "nil") == "30.3333333333333333333333333333333333333"
+          && ages.value(forKeyPath: "@avg.age") is NSDecimalNumber, "@avg is an NSDecimalNumber")
+    check((Decimal(string: "123.456")! as NSDecimalNumber).doubleValue == 123.45599999999999, "NSDecimalNumber.doubleValue (Foundation's algorithm)")
+    check(NSExpression(format: "2 + 3 * 4").description == "2 + (3 * 4)", "NSExpression description parenthesizes operands")
+    check(Data("hello world, this is a long string that will wrap around the line".utf8).base64EncodedString(options: .lineLength64Characters)
+          == "aGVsbG8gd29ybGQsIHRoaXMgaXMgYSBsb25nIHN0cmluZyB0aGF0IHdpbGwgd3Jh\r\ncCBhcm91bmQgdGhlIGxpbmU=", "base64EncodedString(options: .lineLength64Characters)")
+}
+
+/// The main thread and file attributes as on iOS 18.6 (ProbeKit reference)
+func systemBehaviourChecks() {
+    check(Thread.main.name == "" && Thread.main.description.contains("name = main"), "main thread name \"\", description \"main\"")
+    let f = FileManager.default.temporaryDirectory.appendingPathComponent("parity-attrs.txt")
+    try? Data("12345".utf8).write(to: f)
+    let attrs = (try? FileManager.default.attributesOfItem(atPath: f.path)) ?? [:]
+    check(attrs[.immutable] as? Bool == false && attrs[.appendOnly] as? Bool == false, "file attributes include NSFileImmutable / NSFileAppendOnly")
+    try? FileManager.default.removeItem(at: f)
+}
+
+/// libm as on iOS 18.6 (ProbeKit reference): correctly rounded cbrt and sinh. The inputs come from the environment
+/// so the optimizer cannot fold the calls with the build machine's libm.
+func libmChecks() {
+    let env = ProcessInfo.processInfo.environment
+    let x = Double(env["ISIM_TEST_UNSET_27"] ?? "27")!, y = Double(env["ISIM_TEST_UNSET_2"] ?? "2")!
+    check(cbrt(x) == 3.0 && sinh(y) == 3.6268604078470186, "libm cbrt / sinh correctly rounded")
 }
 
 /// CoreFoundation from Swift (CFURL, CFLocale, CFPreferences: managed like Apple's) and String.applyingTransform
@@ -1149,6 +1240,14 @@ func lockingChecks() {
         physicalFormatterChecks(); coreFoundationChecks()
         xmlParserChecks()
         urlProtocolChecks()
+        errorTextChecks()
+        descriptionChecks()
+        stringBehaviourChecks()
+        urlBehaviourChecks()
+        jsonNumberChecks()
+        valueBehaviourChecks()
+        systemBehaviourChecks()
+        libmChecks()
         print("swift foundation test: \(checks - failures)/\(checks) passed")
         exit(Int32(failures))
     }

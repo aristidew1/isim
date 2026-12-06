@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <limits.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -798,12 +799,84 @@ static NSMutableDictionary *error_providers;
     if (!domain) return nil;
     @synchronized ([NSError class]) { return error_providers[domain]; }
 }
-/* a userInfo value, else the domain's value provider's (Apple's lookup order) */
+/* Foundation's own value providers, which iOS registers for NSCocoaErrorDomain and NSPOSIXErrorDomain (an app's
+ * +setUserInfoValueProviderForDomain: replaces them). Cocoa errors: the English message of the code, with the file
+ * name (NSFilePath, else NSURL's path; its last component, the display name) where the message has one. POSIX errors:
+ * strerror as the failure reason (localizedDescription "The operation couldn’t be completed. No such file or
+ * directory") and as the plain description -description shows. Codes iOS has no message for give nil (the generic
+ * "(NSCocoaErrorDomain error N.)"). */
+static NSString *cocoa_error_file(NSError *e, NSString **folder) {
+    NSString *path = e.userInfo[@"NSFilePath"];
+    if (![path isKindOfClass:[NSString class]]) {
+        NSURL *url = e.userInfo[NSURLErrorKey];
+        path = [url isKindOfClass:[NSURL class]] ? url.path : nil;
+    }
+    if (!path.length) return nil;
+    if (folder) *folder = path.stringByDeletingLastPathComponent.lastPathComponent;
+    return path.lastPathComponent;
+}
+static NSString *cocoa_error_message(NSError *e) {
+    NSString *folder = nil, *file = cocoa_error_file(e, &folder);
+    id enc = e.userInfo[NSStringEncodingErrorKey];
+    NSString *encName = [enc isKindOfClass:[NSNumber class]] ? [NSString localizedNameOfStringEncoding:[enc unsignedIntegerValue]] : nil;
+    if (!encName.length) encName = nil;
+#define MSG(plain, withFile) return file ? [NSString stringWithFormat:withFile, file] : plain
+    switch (e.code) {
+    case 4: MSG(@"The file doesn’t exist.", @"The file “%@” doesn’t exist.");                                     /* NSFileNoSuchFileError */
+    case 256: MSG(@"The file couldn’t be opened.", @"The file “%@” couldn’t be opened.");                         /* NSFileReadUnknownError */
+    case 257: MSG(@"The file couldn’t be opened because you don’t have permission to view it.",
+                  @"The file “%@” couldn’t be opened because you don’t have permission to view it.");
+    case 259: MSG(@"The file couldn’t be opened because it isn’t in the correct format.",
+                  @"The file “%@” couldn’t be opened because it isn’t in the correct format.");
+    case 260: MSG(@"The file couldn’t be opened because it doesn’t exist.",                                       /* NSFileReadNoSuchFileError */
+                  @"The file “%@” couldn’t be opened because there is no such file.");
+    case 261:                                                                                                    /* NSFileReadInapplicableStringEncodingError */
+        if (file && encName) return [NSString stringWithFormat:@"The file “%@” couldn’t be opened using text encoding %@.", file, encName];
+        MSG(@"The file couldn’t be opened using the specified text encoding.", @"The file “%@” couldn’t be opened using the specified text encoding.");
+    case 262: MSG(@"The file couldn’t be opened because the specified URL type isn’t supported.",
+                  @"The file “%@” couldn’t be opened because the specified URL type isn’t supported.");
+    case 264: MSG(@"The file couldn’t be opened because the text encoding of its contents can’t be determined.",
+                  @"The file “%@” couldn’t be opened because the text encoding of its contents can’t be determined.");
+    case 512: MSG(@"The file couldn’t be saved.", @"The file “%@” couldn’t be saved.");                           /* NSFileWriteUnknownError */
+    case 513:                                                                                                    /* NSFileWriteNoPermissionError */
+        if (file && folder.length) return [NSString stringWithFormat:@"You don’t have permission to save the file “%@” in the folder “%@”.", file, folder];
+        return @"The file couldn’t be saved because you don’t have permission.";
+    case 516: MSG(@"The file couldn’t be saved because a file with the same name already exists.",
+                  @"The file “%@” couldn’t be saved because a file with the same name already exists.");
+    case 517:                                                                                                    /* NSFileWriteInapplicableStringEncodingError */
+        if (file && encName) return [NSString stringWithFormat:@"The file “%@” couldn’t be saved using text encoding %@.", file, encName];
+        MSG(@"The file couldn’t be saved using the specified text encoding.", @"The file “%@” couldn’t be saved using the specified text encoding.");
+    case 518: MSG(@"The file couldn’t be saved because the specified URL type isn’t supported.",
+                  @"The file “%@” couldn’t be saved because the specified URL type isn’t supported.");
+    case 640: MSG(@"The file couldn’t be saved because there isn’t enough space.",
+                  @"The file “%@” couldn’t be saved because there isn’t enough space.");
+    case 642: MSG(@"The file couldn’t be saved because the volume is read only.",
+                  @"The file “%@” couldn’t be saved because the volume is read only.");
+    case 3328: return @"The requested operation couldn’t be completed because the feature is not supported.";  /* NSFeatureUnsupportedError */
+    case 3840: case 4864: return @"The data couldn’t be read because it isn’t in the correct format.";          /* property list / coder read corrupt */
+    case 4865: return @"The data couldn’t be read because it is missing.";                                       /* NSCoderValueNotFoundError */
+    case 4866: return @"The data couldn’t be written because it isn’t in the correct format.";                   /* NSCoderInvalidValueError */
+    default: return nil;
+    }
+#undef MSG
+}
+static id builtin_info_value(NSError *e, NSErrorUserInfoKey key) {
+    NSString *domain = e.domain;
+    if ([domain isEqualToString:NSCocoaErrorDomain])
+        return [key isEqualToString:NSLocalizedDescriptionKey] ? cocoa_error_message(e) : nil;
+    if ([domain isEqualToString:NSPOSIXErrorDomain] && ([key isEqualToString:NSLocalizedFailureReasonErrorKey] || [key isEqualToString:@"NSDescription"])) {
+        const char *m = e.code > 0 && e.code <= INT_MAX ? strerror((int)e.code) : NULL;
+        return m && *m && strncmp(m, "Unknown error", 13) ? @(m) : nil;
+    }
+    return nil;
+}
+/* a userInfo value, else the domain's value provider's (Apple's lookup order); Foundation's own providers for the
+ * domains no app provider took */
 - (id)_isim_infoValue:(NSErrorUserInfoKey)key {
     id v = self.userInfo[key];
     if (v) return v;
     id (^p)(NSError *, NSErrorUserInfoKey) = [NSError userInfoValueProviderForDomain:self.domain];
-    return p ? p(self, key) : nil;
+    return p ? p(self, key) : builtin_info_value(self, key);
 }
 /* through the accessors: the Swift runtime's NSError subclass for bridged Swift errors overrides them */
 - (NSString *)localizedDescription {
@@ -834,7 +907,33 @@ static NSMutableDictionary *error_providers;
 }
 - (NSUInteger)hash { return self.domain.hash ^ (NSUInteger)self.code; }
 - (id)copyWithZone:(NSZone *)z { return self; }
-- (NSString *)description { return [NSString stringWithFormat:@"Error Domain=%@ Code=%ld \"%@\"", self.domain, (long)self.code, self.localizedDescription]; }
+/* Apple's format: the quoted text is the description an error carries (NSLocalizedDescription, from userInfo or a value
+ * provider), else its NSDebugDescription, else the plain description of its domain (POSIX: strerror), else "(null)": the
+ * generic "The operation couldn’t be completed" text is not shown. Then the userInfo, keys sorted, an underlying error
+ * as its address and description: Error Domain=NSCocoaErrorDomain Code=4 "The file “a.txt” doesn’t exist."
+ * UserInfo={NSFilePath=/x/a.txt, NSUnderlyingError=0x... {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}} */
+- (NSString *)description {
+    id text = [self _isim_infoValue:NSLocalizedDescriptionKey];
+    if (![text isKindOfClass:[NSString class]]) text = self.userInfo[NSDebugDescriptionErrorKey];
+    if (![text isKindOfClass:[NSString class]]) text = [self _isim_infoValue:@"NSDescription"];
+    NSMutableString *s = [NSMutableString stringWithFormat:@"Error Domain=%@ Code=%ld \"%@\"", self.domain, (long)self.code,
+                                                           [text isKindOfClass:[NSString class]] ? text : @"(null)"];
+    NSDictionary *info = self.userInfo;
+    if (info.count) {
+        NSArray *keys = info.allKeys;
+        BOOL strings = YES;
+        for (id k in keys) if (![k isKindOfClass:[NSString class]]) strings = NO;
+        if (strings) keys = [keys sortedArrayUsingSelector:@selector(compare:)];
+        NSMutableArray *parts = [NSMutableArray arrayWithCapacity:keys.count];
+        for (id k in keys) {
+            id v = info[k];
+            [parts addObject:[v isKindOfClass:[NSError class]] ? [NSString stringWithFormat:@"%@=%p {%@}", k, v, [v description]]
+                                                                : [NSString stringWithFormat:@"%@=%@", k, v]];
+        }
+        [s appendFormat:@" UserInfo={%@}", [parts componentsJoinedByString:@", "]];
+    }
+    return s;
+}
 @end
 
 /* NSCoder: Archiver.m */

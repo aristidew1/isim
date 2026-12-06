@@ -141,6 +141,51 @@ NSNotificationName const NSSystemClockDidChangeNotification = @"NSSystemClockDid
 }
 @end
 
+/* ---------------- collection descriptions ---------------- */
+/* The old-style property list text NSArray, NSDictionary and NSSet describe themselves with (logs and print() show it).
+ * A string is written as it is when it is ASCII letters and digits only, else quoted, with \" \\ \n \t \r escaped and
+ * other characters outside printable ASCII as \Uxxxx ("é" is "\U00e9"), like iOS. */
+static NSString *desc_quoted(NSString *str) {
+    NSUInteger n = str.length;
+    BOOL plain = n > 0;
+    for (NSUInteger i = 0; plain && i < n; i++) { unichar c = [str characterAtIndex:i]; plain = c < 128 && isalnum(c); }
+    if (plain) return str;
+    NSMutableString *s = [NSMutableString stringWithCapacity:n + 2];
+    [s appendString:@"\""];
+    for (NSUInteger i = 0; i < n; i++) {
+        unichar c = [str characterAtIndex:i];
+        switch (c) {
+        case '"': [s appendString:@"\\\""]; break;
+        case '\\': [s appendString:@"\\\\"]; break;
+        case '\n': [s appendString:@"\\n"]; break;
+        case '\t': [s appendString:@"\\t"]; break;
+        case '\r': [s appendString:@"\\r"]; break;
+        default:
+            if (c < 0x20 || c >= 0x7f) [s appendFormat:@"\\U%04x", c];
+            else [s appendFormat:@"%C", c];
+        }
+    }
+    [s appendString:@"\""];
+    return s;
+}
+static NSString *desc_indent(NSUInteger level) { return [@"" stringByPaddingToLength:level * 4 withString:@" " startingAtIndex:0]; }
+/* an element's text: a string quoted as needed, a collection at the next level, else its (locale) description */
+static NSString *desc_item(id o, id locale, NSUInteger level) {
+    if ([o isKindOfClass:[NSString class]]) return desc_quoted(o);
+    if ([o respondsToSelector:@selector(descriptionWithLocale:indent:)]) return [o descriptionWithLocale:locale indent:level];
+    if ([o respondsToSelector:@selector(descriptionWithLocale:)]) return [o descriptionWithLocale:locale];
+    return [o description];
+}
+/* "(\n    a,\n    b\n)" (arrays) and "{(\n    a\n)}" (sets) */
+static NSString *desc_list(id<NSFastEnumeration> items, NSString *open, NSString *close, id locale, NSUInteger level) {
+    NSString *ind = desc_indent(level);
+    NSUInteger n = [(NSArray *)items count], i = 0;
+    NSMutableString *s = [NSMutableString stringWithFormat:@"%@%@\n", ind, open];
+    for (id o in items) [s appendFormat:@"%@    %@%@\n", ind, desc_item(o, locale, level + 1), ++i < n ? @"," : @""];
+    [s appendFormat:@"%@%@", ind, close];
+    return s;
+}
+
 /* ---------------- collections ---------------- */
 @implementation NSDictionary (IsimInitializers)
 - (instancetype)initWithObjects:(NSArray *)objects forKeys:(NSArray *)keys {
@@ -158,15 +203,34 @@ NSNotificationName const NSSystemClockDidChangeNotification = @"NSSystemClockDid
     [other enumerateKeysAndObjectsUsingBlock:^(id k, id v, BOOL *stop) { [keys addObject:k]; [vals addObject:[v copy]]; }];
     return [self initWithObjects:vals forKeys:keys];
 }
-- (NSString *)descriptionWithLocale:(id)locale { return self.description; }
-- (NSString *)descriptionWithLocale:(id)locale indent:(NSUInteger)level { return self.description; }
+- (NSString *)descriptionWithLocale:(id)locale { return [self descriptionWithLocale:locale indent:0]; }
+/* Apple's format (documented with -descriptionWithLocale:indent:): string keys in ascending order, each entry on a line
+ * indented four spaces per level; a nested collection's text starts with its own indentation: "{\n    k =     {\n
+ * x = 1;\n    };\n}" */
+- (NSString *)descriptionWithLocale:(id)locale indent:(NSUInteger)level {
+    NSString *ind = desc_indent(level);
+    NSArray *keys = self.allKeys;
+    BOOL strings = YES;
+    for (id k in keys) if (![k isKindOfClass:[NSString class]]) { strings = NO; break; }
+    if (strings) keys = [keys sortedArrayUsingSelector:@selector(compare:)];
+    NSMutableString *s = [NSMutableString stringWithFormat:@"%@{\n", ind];
+    for (id k in keys)
+        [s appendFormat:@"%@    %@ = %@;\n", ind, desc_item(k, locale, level + 1), desc_item(self[k], locale, level + 1)];
+    [s appendFormat:@"%@}", ind];
+    return s;
+}
 @end
 @implementation NSArray (IsimDescription)
-- (NSString *)descriptionWithLocale:(id)locale { return self.description; }
-- (NSString *)descriptionWithLocale:(id)locale indent:(NSUInteger)level { return self.description; }
+- (NSString *)descriptionWithLocale:(id)locale { return [self descriptionWithLocale:locale indent:0]; }
+- (NSString *)descriptionWithLocale:(id)locale indent:(NSUInteger)level { return desc_list(self, @"(", @")", locale, level); }
 @end
 @implementation NSSet (IsimDescription)
-- (NSString *)descriptionWithLocale:(id)locale { return self.description; }
+- (NSString *)descriptionWithLocale:(id)locale { return [self descriptionWithLocale:locale indent:0]; }
+- (NSString *)descriptionWithLocale:(id)locale indent:(NSUInteger)level { return desc_list(self, @"{(", @")}", locale, level); }
+@end
+@implementation NSOrderedSet (IsimDescription)
+- (NSString *)descriptionWithLocale:(id)locale { return [self descriptionWithLocale:locale indent:0]; }
+- (NSString *)descriptionWithLocale:(id)locale indent:(NSUInteger)level { return desc_list(self, @"{(", @")}", locale, level); }
 @end
 
 /* ---------------- NSValue with any bytes ---------------- */
@@ -531,10 +595,7 @@ NSStringEncodingDetectionOptionsKey const NSStringEncodingDetectionSuggestedEnco
 @end
 
 @implementation NSURL (IsimMore)
-- (NSURL *)absoluteURL { return self; }
-- (NSURL *)baseURL { return nil; }
 - (NSString *)password { return [NSURLComponents componentsWithURL:self resolvingAgainstBaseURL:NO].password; }
-- (NSString *)relativePath { return self.path; }
 - (NSString *)resourceSpecifier { NSString *s = self.absoluteString; NSRange r = [s rangeOfString:@":"]; return r.location == NSNotFound ? s : [s substringFromIndex:r.location + 1]; }
 - (NSArray<NSString *> *)pathComponents { return self.path.pathComponents; }
 - (const char *)fileSystemRepresentation { return self.path.fileSystemRepresentation; }

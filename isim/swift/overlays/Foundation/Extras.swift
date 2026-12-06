@@ -427,7 +427,7 @@ extension StringProtocol {
     public func addingPercentEncoding(withAllowedCharacters allowed: CharacterSet) -> String? {
         var out = ""
         for s in String(self).unicodeScalars {
-            if allowed.contains(s) { out.unicodeScalars.append(s) }
+            if s.isASCII, allowed.contains(s) { out.unicodeScalars.append(s) }      // allowed characters past ASCII are ignored (Apple documents it)
             else { for b in String(s).utf8 { out += "%" + (b < 16 ? "0" : "") + String(b, radix: 16, uppercase: true) } }
         }
         return out
@@ -547,20 +547,47 @@ extension URL {
         for (i, c) in components.enumerated() { u = u.appending(component: c, directoryHint: i == components.count - 1 ? directoryHint : .notDirectory) }
         return u
     }
+    /// The URL with its (percent-encoded) path replaced; user, password, port, query and fragment are kept, and a URL
+    /// relative to a base stays relative to it (swift-foundation's approach).
+    func _withPercentEncodedPath(_ change: (String) -> String?) -> URL {
+        let base = baseURL
+        guard var c = URLComponents(string: base != nil ? relativeString : absoluteString), let newPath = change(c.percentEncodedPath) else { return self }
+        c.percentEncodedPath = newPath
+        guard let s = c.string else { return self }
+        return (base != nil ? URL(string: s, relativeTo: base) : URL(string: s)) ?? self
+    }
+    /// ".ext" goes before a trailing "/"; nothing changes for an empty extension or an empty path.
     public func appendingPathExtension(_ ext: String) -> URL {
-        isFileURL ? URL(fileURLWithPath: path + "." + ext) : (URL(string: absoluteString + "." + ext) ?? self)
+        guard !ext.isEmpty, let encoded = ext.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return self }
+        return _withPercentEncodedPath { path in
+            guard !path.isEmpty else { return nil }
+            let slash = path.count > 1 && path.hasSuffix("/")
+            return (slash ? String(path.dropLast()) : path) + "." + encoded + (slash ? "/" : "")
+        }
     }
+    /// "file.tar.gz" -> "file.tar", query and fragment kept.
     public func deletingPathExtension() -> URL {
-        let ext = pathExtension
-        guard !ext.isEmpty else { return self }
-        let p = String(path.dropLast(ext.count + 1))
-        return isFileURL ? URL(fileURLWithPath: p) : (URL(string: String(absoluteString.dropLast(ext.count + 1))) ?? self)
+        _withPercentEncodedPath { path in
+            let slash = path.count > 1 && path.hasSuffix("/")
+            let trimmed = slash ? String(path.dropLast()) : path
+            guard !trimmed.isEmpty, !(trimmed as NSString).pathExtension.isEmpty else { return nil }
+            return (trimmed as NSString).deletingPathExtension + (slash ? "/" : "")
+        }
     }
+    /// The parent directory, with a trailing "/": "https://user:pass@example.com:8443/path/to/file?x=1#f" ->
+    /// "https://user:pass@example.com:8443/path/to/?x=1#f". "/" gives "/../" (Foundation's long-standing result), and a
+    /// relative path that is empty or ends in "." or ".." gains "..".
     public func deletingLastPathComponent() -> URL {
-        var parts = path.split(separator: "/", omittingEmptySubsequences: true)
-        if !parts.isEmpty { parts.removeLast() }
-        let p = "/" + parts.joined(separator: "/")
-        return isFileURL ? URL(fileURLWithPath: p) : (URL(string: (scheme.map { $0 + "://" } ?? "") + (host ?? "") + p) ?? self)
+        let relative = baseURL != nil
+        return _withPercentEncodedPath { path in
+            let resolves = relative && !path.hasPrefix("/")
+            let last = (path as NSString).lastPathComponent
+            var newPath = last == ".." ? path : (path as NSString).deletingLastPathComponent
+            if resolves && (path.isEmpty || last == "." || last == "..") { newPath = (newPath as NSString).appendingPathComponent("..") }
+            if newPath.isEmpty && resolves { newPath = "." }
+            if !newPath.isEmpty && !newPath.hasSuffix("/") { newPath += "/" }
+            return path == "/" ? "/../" : newPath
+        }
     }
     public var pathComponents: [String] {
         let parts = path.split(separator: "/").map(String.init)
@@ -570,15 +597,19 @@ extension URL {
     public var standardized: URL { _ns.standardized ?? self }
     /// A file URL with its path standardized ("." and ".." removed, "~" expanded); other URLs as they are.
     public var standardizedFileURL: URL { isFileURL ? (_ns.standardizingPath ?? self) : self }
-    public var absoluteURL: URL { self }
+    public var absoluteURL: URL { baseURL == nil ? self : (URL(string: absoluteString) ?? self) }
     public var hasDirectoryPath: Bool { absoluteString.hasSuffix("/") }
-    public func path(percentEncoded: Bool = true) -> String { path }
+    /// The path as the URL has it (a trailing "/" kept), percent-encoded or not: "/tmp/a%20b.txt".
+    public func path(percentEncoded: Bool = true) -> String {
+        guard let c = _components else { return path }
+        return percentEncoded ? c.percentEncodedPath : c.path
+    }
     public static var documentsDirectory: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
     public static var applicationSupportDirectory: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0] }
     public static var cachesDirectory: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0] }
     public static var temporaryDirectory: URL { URL(fileURLWithPath: NSTemporaryDirectory()) }
     public func checkResourceIsReachable() throws -> Bool {
-        guard FileManager.default.fileExists(atPath: path) else { throw _fileError(260, path, "The file doesn’t exist.") }
+        guard FileManager.default.fileExists(atPath: path) else { throw _fileError(260, self, errno: 2 /* ENOENT */) }
         return true
     }
 }

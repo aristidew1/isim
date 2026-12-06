@@ -215,9 +215,11 @@ extension URL {
     public func host(percentEncoded: Bool = true) -> String? { percentEncoded ? _components?.percentEncodedHost : _components?.host }
     public func query(percentEncoded: Bool = true) -> String? { percentEncoded ? _components?.percentEncodedQuery : _components?.query }
     public func fragment(percentEncoded: Bool = true) -> String? { percentEncoded ? _components?.percentEncodedFragment : _components?.fragment }
-    public var relativeString: String { absoluteString }
-    public var relativePath: String { path }
-    public var baseURL: URL? { nil }
+    /// A URL made relative to a base keeps its own string and the base: URL(string: "../c", relativeTo: b).relativeString
+    /// is "../c".
+    public var relativeString: String { _ns.relativeString }
+    public var relativePath: String { _ns.relativePath ?? path }
+    public var baseURL: URL? { _ns.base }      // NSURL.baseURL (its Swift name in this SDK)
     /// iOS 16: appends query items (encoded like URLComponents.queryItems).
     public func appending(queryItems items: [URLQueryItem]) -> URL {
         guard var c = _components else { return self }

@@ -684,7 +684,7 @@ struct _WKExtError: Error {
                         "ico": "image/x-icon", "txt": "text/plain", "wasm": "application/wasm", "woff": "font/woff", "woff2": "font/woff2"]
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         guard let u = urlSchemeTask.request.url, let ctx = _WKExtRegistry.context(host: u.host ?? "") else {
-            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist)); return
+            urlSchemeTask.didFailWithError(URLError._isimSystem(.fileDoesNotExist)); return
         }
         let base = ctx.webExtension._base.standardizedFileURL
         let file = base.appendingPathComponent(String(u.path.drop { $0 == "/" })).standardizedFileURL

@@ -18,7 +18,7 @@ extension SLRequest {
 
     /// sends the request; the handler runs on an arbitrary queue, as on iOS
     public func perform(handler: SLRequestHandler!) {
-        guard let request = preparedURLRequest() else { handler?(nil, nil, URLError(.badURL)); return }
+        guard let request = preparedURLRequest() else { handler?(nil, nil, URLError._isimSystem(.badURL)); return }
         NSLog("isim: SLRequest %@ %@ sent without an account", request.httpMethod ?? "GET", request.url?.absoluteString ?? "-")
         URLSession.shared.dataTask(with: request) { data, response, error in
             handler?(data, response as? HTTPURLResponse, error)
