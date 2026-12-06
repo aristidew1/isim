@@ -1204,10 +1204,17 @@ static const double UNIT_SECONDS[7] = { 31556952, 2629746, 604800, 86400, 3600, 
     if ((self = [super init])) { _locale = NSLocale.currentLocale; _timeZone = NSTimeZone.defaultTimeZone; _calendar = NSCalendar.currentCalendar; _dateStyle = NSDateIntervalFormatterShortStyle; _timeStyle = NSDateIntervalFormatterShortStyle; }
     return self;
 }
-/* the skeleton for ICU's interval formats ("yMMMd", "jm") */
+/* the skeleton for ICU's interval formats: the template, else the date formatter's pattern for the two styles, as
+ * CFDateIntervalFormatter passes it to udtitvfmt_open ("M/d/yy, h:mm a": a two-digit year in the short style) */
 - (NSString *)_skeleton {
     if (_dateTemplate.length) return _dateTemplate;
-    NSString *d = @[@"", @"yMd", @"yMMMd", @"yMMMMd", @"yMMMMEEEEd"][MIN((NSUInteger)_dateStyle, (NSUInteger)4)];
+    if (isim_icu_on() && (_dateStyle || _timeStyle)) {
+        NSDateFormatter *f = [NSDateFormatter new];
+        f.locale = _locale; f.calendar = _calendar;
+        f.dateStyle = (NSDateFormatterStyle)_dateStyle; f.timeStyle = (NSDateFormatterStyle)_timeStyle;
+        if (f.dateFormat.length) return f.dateFormat;
+    }
+    NSString *d =@[@"", @"yMd", @"yMMMd", @"yMMMMd", @"yMMMMEEEEd"][MIN((NSUInteger)_dateStyle, (NSUInteger)4)];
     NSString *t = @[@"", @"jm", @"jms", @"jmsz", @"jmszzzz"][MIN((NSUInteger)_timeStyle, (NSUInteger)4)];
     return [d stringByAppendingString:t];
 }
