@@ -180,6 +180,9 @@ These override the Settings app for one run (the device's settings stay as they 
 | `ISIM_CONTROL=FIFO` | the control FIFO a device reads (like `--control`); without it, each device makes one in `$XDG_RUNTIME_DIR/isim/` (see [SCRIPTING.md](SCRIPTING.md)) |
 | `ISIM_OBJC_EXCEPTION_LOG=1` | log every Objective-C exception when it is thrown |
 | `ISIM_NO_CRASH_HANDLER=1` | no crash report / backtrace on a guest crash (for debuggers) |
+| `ISIM_WAIT_FOR_DEBUGGER=NAME` | an app process whose executable is `NAME` (its name or path; `1`: any app) waits, before any of its code runs, until a debugger attaches (`isim run --wait-for-debugger`; [DEBUGGING.md](DEBUGGING.md)) |
+| `ISIM_LLDB=PATH` | the lldb `isim debug` runs, as it is (default: the Swift toolchain's, from isim's layout of it, which evaluates Swift expressions) |
+| `ISIM_LLDB_LIBRARY_PATH=DIRS`, `ISIM_LLDB_PYTHONHOME=DIR` | `isim debug`: directories with the libraries Swift's LLDB links that the host lacks (`libpython3.12.so.1.0`, `libxml2.so.2`), and that Python's home; the app does not inherit them |
 | `ISIM_SKIP_LAUNCH_SCREEN=1` | apps start without their launch screen (the Python tests set it) |
 | `ISIM_ANIMATIONS=0` | animations finish at once (UIView, Core Animation, SwiftUI): for tests that only check end states |
 | `ISIM_WEBKIT_DEBUG=1`, `ISIM_XCUI_DEBUG=1` | WebKit helper output; XCUITest accessibility snapshots |

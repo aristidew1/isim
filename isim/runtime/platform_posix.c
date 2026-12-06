@@ -129,6 +129,23 @@ int isim_restart_self(char *const *argv) {
     return -1;
 }
 
+int isim_debugger_attached(void) {
+    char buf[4096];
+    int fd = open("/proc/self/status", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    ssize_t n = read(fd, buf, sizeof buf - 1);
+    close(fd);
+    if (n <= 0) return -1;
+    buf[n] = 0;
+    const char *t = strstr(buf, "TracerPid:");
+    return t ? strtol(t + 10, NULL, 10) != 0 : -1;
+}
+
+int isim_debugger_allow_attach(void) {
+    if (prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0) == 0) return 0;
+    return errno == EINVAL ? 0 : -1;                       /* EINVAL: a kernel without Yama, where nothing restricts it */
+}
+
 int isim_shm_create(const char *name, size_t size) {
     int fd = memfd_create(name ? name : "isim-shm", MFD_CLOEXEC);
     if (fd < 0) return -1;

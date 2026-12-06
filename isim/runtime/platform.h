@@ -40,6 +40,12 @@ int isim_self_args(char *buf, size_t cap, char **argv, int max);
  * that are not close-on-exec stay open (the control FIFO); returns only on failure (-1, errno) */
 int isim_restart_self(char *const *argv);
 
+/* debugging: whether a debugger traces this process: 1, 0, or -1 when this host cannot tell (Linux: TracerPid) */
+int isim_debugger_attached(void);
+/* lets a debugger run by this user attach to this process although it did not start it (Linux's Yama ptrace_scope 1,
+ * Ubuntu's default, otherwise only lets a process trace its own descendants); returns 0, or -1 */
+int isim_debugger_allow_attach(void);
+
 /* shared memory: an object of `size` bytes another process maps too (pass the handle in isim_spawn's keep and its
  * number to the child); returns the handle, or -1 */
 int isim_shm_create(const char *name, size_t size);
