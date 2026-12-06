@@ -29,6 +29,15 @@ func errorTextChecks() {
     check(String(describing: NSError(domain: "Orchard", code: 7)) == "Error Domain=Orchard Code=7 \"(null)\"", "NSError description without a message")
 }
 
+/// Collection and Locale descriptions as iOS 18.6 prints them (ProbeKit reference; key order and quoting: Apple's
+/// -descriptionWithLocale:indent: documentation)
+func descriptionChecks() {
+    check(NSSet(array: [1]).description == "{(\n    1\n)}", "NSSet description")
+    check((["k": ["x": 1]] as NSDictionary).description == "{\n    k =     {\n        x = 1;\n    };\n}", "nested NSDictionary description")
+    check((["b": 1, "a": "x y"] as NSDictionary).description == "{\n    a = \"x y\";\n    b = 1;\n}", "NSDictionary description: sorted keys, quoted string")
+    check(String(describing: Locale(identifier: "fr_FR")) == "fr_FR (fixed fr_FR)", "Locale description")
+}
+
 /// CoreFoundation from Swift (CFURL, CFLocale, CFPreferences: managed like Apple's) and String.applyingTransform
 /// Swift collection literals for Foundation classes (Apple's overlay: NSArray / NSOrderedSet ExpressibleByArrayLiteral,
 /// NSDictionary ExpressibleByDictionaryLiteral) and ListFormatter's Swift name, string(from:)
@@ -1117,6 +1126,7 @@ func lockingChecks() {
         xmlParserChecks()
         urlProtocolChecks()
         errorTextChecks()
+        descriptionChecks()
         print("swift foundation test: \(checks - failures)/\(checks) passed")
         exit(Int32(failures))
     }

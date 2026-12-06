@@ -263,7 +263,8 @@ public struct Locale: Hashable, @unchecked Sendable, CustomStringConvertible {
     c.locale = self
     return c
   }
-  public var description: String { identifier }
+  /// swift-foundation's format, as iOS prints a locale: "fr_FR (fixed fr_FR)"
+  public var description: String { "\(identifier) (fixed \(identifier))" }
   public static func == (a: Locale, b: Locale) -> Bool { a.identifier == b.identifier }
   public func hash(into h: inout Hasher) { h.combine(identifier) }
 }
