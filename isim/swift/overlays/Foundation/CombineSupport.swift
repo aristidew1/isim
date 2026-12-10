@@ -100,13 +100,13 @@ extension OperationQueue: Scheduler {
     /// The action is added to the queue when the date comes (a dispatch timer, as Foundation's scheduler does).
     public func schedule(after date: SchedulerTimeType, tolerance: SchedulerTimeType.Stride, options: SchedulerOptions?, _ action: @escaping () -> Void) {
         nonisolated(unsafe) let action = action
-        nonisolated(unsafe) let queue = self
+        let queue = self
         DispatchQueue.global().asyncAfter(deadline: .now() + max(0, date.date.timeIntervalSinceNow)) { queue.addOperation { action() } }
     }
     public func schedule(after date: SchedulerTimeType, interval: SchedulerTimeType.Stride, tolerance: SchedulerTimeType.Stride,
                          options: SchedulerOptions?, _ action: @escaping () -> Void) -> any Cancellable {
         nonisolated(unsafe) let action = action
-        nonisolated(unsafe) let queue = self
+        let queue = self
         let timer = DispatchSource.makeTimerSource(queue: .global())
         timer.setEventHandler { queue.addOperation { action() } }
         timer.schedule(deadline: .now() + max(0, date.date.timeIntervalSinceNow), repeating: interval.timeInterval,

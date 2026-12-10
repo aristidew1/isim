@@ -93,6 +93,7 @@ static NSString *remove_dot_segments(NSString *path) {
     NSString *abs = [path hasPrefix:@"/"] ? path : [NSHomeDirectory() stringByAppendingPathComponent:path];
     return [self initWithString:[@"file://" stringByAppendingString:encode_path(abs, YES)]];
 }
+- (instancetype)initWithString:(NSString *)s relativeToURL:(NSURL *)base { return (id)[NSURL URLWithString:s relativeToURL:base]; }
 - (instancetype)initWithString:(NSString *)s {
     if (!s.length) return nil;
     for (NSUInteger i = 0; i < s.length; i++) { unichar c = [s characterAtIndex:i]; if (c == ' ' || c == '"' || c == '<' || c == '>') return nil; }

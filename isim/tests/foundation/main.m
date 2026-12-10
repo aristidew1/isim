@@ -1499,7 +1499,11 @@ static void icu_formatting_checks(void) {
     df.locale = de; df.dateStyle = NSDateFormatterLongStyle; df.timeStyle = NSDateFormatterLongStyle;
     CHECK_STR([df stringFromDate:leap], @"29. Februar 2024 um 08:45:30 GMT-5");
     df.locale = [NSLocale localeWithLocaleIdentifier:@"en_GB"]; df.dateStyle = NSDateFormatterFullStyle; df.timeStyle = NSDateFormatterFullStyle;
-    CHECK_STR([df stringFromDate:leap], @"Thursday, 29 February 2024 at 08:45:30 Eastern Standard Time");
+    /* the comma after the weekday is iOS's and CLDR's, except in CLDR 44 and 45 (ICU 74 and 75, Ubuntu 24.04's host
+     * ICU), whose en_001 full date has none */
+    NSString *gbFull = [df stringFromDate:leap];
+    CHECK([gbFull isEqualToString:@"Thursday, 29 February 2024 at 08:45:30 Eastern Standard Time"]
+          || [gbFull isEqualToString:@"Thursday 29 February 2024 at 08:45:30 Eastern Standard Time"]);
     /* time zones: CLDR's names, fixed offsets */
     NSTimeZone *la = [NSTimeZone timeZoneWithName:@"America/Los_Angeles"], *paris = [NSTimeZone timeZoneWithName:@"Europe/Paris"];
     CHECK_STR([la localizedName:NSTimeZoneNameStyleStandard locale:us], @"Pacific Standard Time");

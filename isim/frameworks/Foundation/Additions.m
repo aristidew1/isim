@@ -653,7 +653,6 @@ static NSString *remove_dot_segments(NSString *path) {
     if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileNoSuchFileError userInfo:@{ NSURLErrorKey: self }];
     return NO;
 }
-- (instancetype)initWithString:(NSString *)s relativeToURL:(NSURL *)base { return (id)[NSURL URLWithString:s relativeToURL:base]; }
 - (instancetype)initFileURLWithPath:(NSString *)path isDirectory:(BOOL)isDir { return (id)[NSURL fileURLWithPath:path isDirectory:isDir]; }
 + (NSURL *)fileURLWithPathComponents:(NSArray<NSString *> *)components { return components.count ? [NSURL fileURLWithPath:[NSString pathWithComponents:components]] : nil; }
 @end

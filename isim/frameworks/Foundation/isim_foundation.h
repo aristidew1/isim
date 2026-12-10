@@ -89,6 +89,11 @@ NSString *isim_plural_expand(NSString *fmt, double (^value)(int position), BOOL 
 NSString *isim_plural_category(NSString *language, double n);
 NSString *isim_plural_typed(NSString *fmt);   /* %#@var@ -> %<value type>, or nil when fmt is no known plural format */
 
+/* NSSet's description with an indent (Additions.m): Apple declares it for NSArray and NSOrderedSet only */
+@interface NSSet (IsimDescription)
+- (NSString *)descriptionWithLocale:(id)locale indent:(NSUInteger)level;
+@end
+
 /* keyed coding of Foundation's own classes (Archiver.m): their encodeWithCoder: / initWithCoder: use Apple's keys */
 @interface NSKeyedArchiver (IsimBuiltin)
 - (void)_isim_encodeBuiltin:(id)object asClass:(Class)cls;
